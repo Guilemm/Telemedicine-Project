@@ -1,5 +1,6 @@
 package patient.network;
 
+import java.io.IOException;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -8,62 +9,29 @@ import java.net.Socket;
 
 //This is for communication with the hospital through the network
 public class PatientClient {
-
-    private final String serverAddress;
-    private final int port;
-
     private Socket socket;
-    private PrintWriter output;
-    private BufferedReader input;
+    private PrintWriter printWriter;
 
-    public PatientClient(String serverAddress, int port) {
-        this.serverAddress = serverAddress;
-        this.port = port;
+    public void connect(String ip, int port) throws PatientClientException {
+        try {
+            socket=new Socket(ip, port);
+            printWriter=new PrintWriter(socket.getOutputStream(), true);
+            System.out.println("Connection established");
+        } catch (IOException ex) {
+            throw new PatientClientException("Could not connect to the server at "+ip+":"+port, ex);
+        }
     }
 
-    // STEP 1: Connect to the hospital server
-    public void connect() throws IOException {
-
-        socket = new Socket(serverAddress, port);
-        socket.setSoTimeout(10000);
-
-        output = new PrintWriter(socket.getOutputStream(), true);
-
-        input = new BufferedReader(new InputStreamReader(socket.getInputStream()));
-
-        System.out.println("Connected to hospital server!");
+    public void sendMessage(String message) {
+        printWriter.println(message);
     }
 
-    // STEP 2: Send a message using the existing connection
-    public String sendMessage(String message) throws IOException {
-
-        if (socket == null || socket.isClosed()) {
-            throw new IOException("Patient is not connected.");
-        }
-
-        output.println(message);
-
-        if (output.checkError()) {
-            throw new IOException("Error sending message to server.");
-        }
-
-        String response = input.readLine();
-
-        if (response == null) {
-            throw new IOException("Server closed the connection.");
-        }
-
-        return response;
-    }
-
-    // STEP 3: Close the connection
-    public void disconnect() throws IOException {
-
-        if (socket != null && !socket.isClosed()) {
+    public void disconnect() throws PatientClientException {
+        try {
+            printWriter.close();
             socket.close();
+        } catch (IOException ex) {
+            throw new PatientClientException("Error closing the connection", ex);
         }
-
-        System.out.println("Disconnected from hospital server.");
     }
-
 }
