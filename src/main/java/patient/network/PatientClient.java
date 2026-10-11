@@ -1,35 +1,109 @@
 package patient.network;
 
+import patient.symptoms.Symptoms;
+
 import java.io.IOException;
 import java.io.BufferedReader;
-import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.net.Socket;
 
 //This is for communication with the hospital through the network
 public class PatientClient {
+
     private Socket socket;
     private PrintWriter printWriter;
+    private BufferedReader bufferedReader;
 
     public void connect(String ip, int port) throws PatientClientException {
         try {
             socket=new Socket(ip, port);
+            socket.setSoTimeout(10000);
             printWriter=new PrintWriter(socket.getOutputStream(), true);
+            bufferedReader = new BufferedReader(new InputStreamReader(socket.getInputStream()));
             System.out.println("Connection established");
         } catch (IOException ex) {
             throw new PatientClientException("Could not connect to the server at "+ip+":"+port, ex);
         }
     }
 
-    public void sendMessage(String message) {
-        printWriter.println(message);
+    // Send patient symptoms to the hospital
+    public boolean sendSymptoms(Symptoms symptoms, String patientName) throws PatientClientException {
+
+        if (symptoms == null) {
+            throw new IllegalArgumentException("Symptoms cannot be null");
+        }
+
+        String message = symptoms.toProtocolMessage(patientName);
+
+        String response = sendRequest(message);
+
+        return "SYMPTOMS_OK".equals(response);
+    }
+
+    private String sendRequest(String request) throws PatientClientException {
+
+        try {
+            printWriter.println(request);
+
+            if (printWriter.checkError()) {
+                throw new IOException("Error sending request");
+            }
+
+            String response = bufferedReader.readLine(); //Receives answer from the server, If the server confirms that the
+            // symptoms were successfully stored by returning "SYMPTOMS_OK", sendSymptoms() will return true.
+
+            if (response == null) {
+                throw new IOException("Server disconnected");
+            }
+
+            return response;
+
+        } catch (IOException ex) {
+            throw new PatientClientException(
+                    "Communication error", ex
+            );
+        }
+    }
+
+
+    public String sendSignals(double[] ecg, double[] emg) throws PatientClientException{
+
+        return "bomba";
+    }
+
+    public boolean register(String username, String password) throws PatientClientException {
+        // Send registration request to server
+        return true;
+    }
+
+    public boolean login(String username, String password) throws PatientClientException {
+        // Send authentication request to server
+        return true;
+
+    }
+
+    public void logout() throws PatientClientException {
+        // Notify server that the session is ending
+
     }
 
     public void disconnect() throws PatientClientException {
         try {
-            printWriter.close();
-            socket.close();
+            if (bufferedReader != null) {
+                bufferedReader.close();
+            }
+
+            if (printWriter != null) {
+                printWriter.close();
+            }
+
+            if (socket != null && !socket.isClosed()) {
+                socket.close();
+            }
+
+            System.out.println("Disconnected from hospital server");
+
         } catch (IOException ex) {
             throw new PatientClientException("Error closing the connection", ex);
         }

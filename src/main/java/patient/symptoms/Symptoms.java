@@ -29,6 +29,7 @@ public class Symptoms {
     public boolean isNonRestorativeSleep() {
         return nonRestorativeSleep;
     }
+
     public String toProtocolMessage(String patientName) {
         return "SYMPTOMS|" + patientName
                 + "|daytimeSleepiness=" + daytimeSleepiness

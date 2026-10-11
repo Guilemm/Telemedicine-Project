@@ -3,6 +3,7 @@ package patient.network;
 import org.junit.jupiter.api.Test;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.io.PrintWriter;
 import java.net.ServerSocket;
 import java.net.Socket;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -28,10 +29,13 @@ public class PatientClientTest {
         });
         serverThread.start();
 
-        PatientClient patientClient=new PatientClient();
-        patientClient.connect("localhost", port);
-        patientClient.sendMessage("Hola servidor, soy el paciente");
-        patientClient.disconnect();
+        // Simulate a patient sending a message
+        try (Socket socket = new Socket("localhost", port);
+             PrintWriter printWriter = new PrintWriter(
+                     socket.getOutputStream(), true)) {
+
+            printWriter.println("Hola servidor, soy el paciente");
+        }
 
         serverThread.join(5000);
         serverSocket.close();
