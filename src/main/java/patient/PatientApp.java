@@ -10,6 +10,8 @@ public class PatientApp {
 
     public static void main(String[] args) {
 
+        //System.out.println("Character encoding: " + java.nio.charset.Charset.defaultCharset()); This was used to confirm it is using UTF-8 fo the character encoding
+
         Scanner scanner = new Scanner(System.in);
         PatientClient client = new PatientClient();
 
@@ -89,7 +91,7 @@ public class PatientApp {
                                     scanner, "Non-restorative sleep");
 
                             Symptoms symptoms = new Symptoms(sleepiness, headache, awakenings, nonRestorative);
-                            String patientname="provisdional para probarlo";
+                            String patientname="provisdional para probarlo"; //Cuando se haga la databse con el user habra que meter aqui el nombre sacado de la base de datos
                             boolean response = client.sendSymptoms(symptoms, patientname);
                             if (response) {
                                 System.out.println("Symptoms successfully stored on the server.");
