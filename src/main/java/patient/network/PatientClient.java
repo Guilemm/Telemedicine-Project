@@ -68,8 +68,25 @@ public class PatientClient {
 
 
     public String sendSignals(double[] ecg, double[] emg) throws PatientClientException{
+        // Convert ECG to a text divided by comas
+        StringBuilder ecgStr = new StringBuilder();
+        for (int i = 0; i < ecg.length; i++) {
+            ecgStr.append(ecg[i]);
+            if (i < ecg.length - 1) ecgStr.append(",");
+        }
 
-        return "bomba";
+        // Convert EMG to a text divided by comas
+        StringBuilder emgStr = new StringBuilder();
+        for (int i = 0; i < emg.length; i++) {
+            emgStr.append(emg[i]);
+            if (i < emg.length - 1) emgStr.append(",");
+        }
+
+        // Arrange final message following protocol
+        String message = "SIGNALS|" + ecgStr.toString() + "|" + emgStr.toString();
+
+        // Send it to server using method sendRequest
+        return sendRequest(message);
     }
 
     public boolean register(String username, String password) throws PatientClientException {
