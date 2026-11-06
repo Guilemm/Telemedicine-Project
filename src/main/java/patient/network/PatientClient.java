@@ -90,16 +90,22 @@ public class PatientClient {
     }
 
     public boolean register(String username, String password) throws PatientClientException {
-        // Send registration request to server
-        return true;
+
+        String message = "REGISTER|" + username + "|" + password;
+
+        String response = sendRequest(message);
+
+        return "REGISTER_OK".equals(response);
     }
 
     public boolean login(String username, String password) throws PatientClientException {
-        // Send authentication request to server
-        return true;
 
+        String message = "LOGIN|" + username + "|" + password;
+
+        String response = sendRequest(message);
+
+        return "LOGIN_OK".equals(response);
     }
-
     public void logout() throws PatientClientException {
         // Notify server that the session is ending
 

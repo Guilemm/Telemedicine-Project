@@ -5,6 +5,9 @@ import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import server.database.DatabaseManager;
+import java.sql.SQLException;
+import server.HospitalServer;
 
 //This is for managing the communication with a patient connected to the server
 //Runnable is a Java interface which allows defining a task that can be executed in a thread. This way each patient has his own thread
@@ -30,17 +33,56 @@ public class PatientHandler implements Runnable {
 
             // Keep reading messages until the patient disconnects
             while ((message = input.readLine()) != null) {
-                //identify type of message: LOGIN
-                if (message.startsWith("LOGIN|")) {
+                if (message.startsWith("REGISTER|")) {
+
                     String[] parts = message.split("\\|");
+
                     if (parts.length == 3) {
-                        this.patientUsername = parts[1]; //
-                        System.out.println("The patient " + patientUsername + " has logged in.");
-                        output.println("LOGIN_OK");
+
+                        String username = parts[1];
+                        String password = parts[2];
+
+                        try {
+                            DatabaseManager.registerPatient(username, password);
+                            output.println("REGISTER_OK");
+
+                        } catch (SQLException e) {
+                            output.println("REGISTER_ERROR");
+                        }
+
                     } else {
-                        output.println("LOGIN_ERROR");
+                        output.println("REGISTER_ERROR");
                     }
                 }
+                //identify type of message: LOGIN
+                else if (message.startsWith("LOGIN|")) {
+
+                        String[] parts = message.split("\\|");
+
+                        if (parts.length == 3) {
+
+                            String username = parts[1];
+                            String password = parts[2];
+
+                            try {
+                                boolean valid = DatabaseManager.validateLogin(username, password);
+
+                                if (valid) {
+                                    this.patientUsername = username;
+                                    System.out.println("The patient " + patientUsername + " has logged in.");
+                                    output.println("LOGIN_OK");
+                                } else {
+                                    output.println("LOGIN_ERROR");
+                                }
+
+                            } catch (SQLException e) {
+                                output.println("LOGIN_ERROR");
+                            }
+
+                        } else {
+                            output.println("LOGIN_ERROR");
+                        }
+                    }
                 // Process symptoms
                 else if (message.startsWith("SYMPTOMS|")) {
                     System.out.println("[" + threadName + "] Preparing data storage of signals for: " + this.patientUsername);
@@ -120,6 +162,7 @@ public class PatientHandler implements Runnable {
                 }
             }
             System.out.println("[" + threadName + "] Patient disconnected successfully.");
+            HospitalServer.activeClients.decrementAndGet();
 
         } catch (SocketException e) {
             // Captures "Connection reset" when client closes program abruptly
