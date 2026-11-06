@@ -3,11 +3,10 @@ package server.network;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import server.database.DatabaseManager;
 import java.sql.SQLException;
 import server.HospitalServer;
+import server.storage.PhysiologicalFileManager;
 
 //This is for managing the communication with a patient connected to the server
 //Runnable is a Java interface which allows defining a task that can be executed in a thread. This way each patient has his own thread
@@ -85,26 +84,37 @@ public class PatientHandler implements Runnable {
                     }
                 // Process symptoms
                 else if (message.startsWith("SYMPTOMS|")) {
-                    System.out.println("[" + threadName + "] Preparing data storage of signals for: " + this.patientUsername);
-                    try {
-                        // Save the received message, the synchronized() is to prevent two threads (patients) from writing at the same time, patient A comes, blocks it and when it is finished, patient B can write
-                        //Cuando pongamos la base de datos en vez del .txt no hara falta el synchronized, SQLite se encarga de los bloqueos
-                        synchronized (PatientHandler.class) {
-                            try (FileWriter fileWriter = new FileWriter("patient_records.txt", true)) {
-                                fileWriter.write("Patient" +this.patientUsername+ " | Data:" + message + System.lineSeparator());
-                            }
-                        }
-                        //Para integrar la base de datos quitar lo de synchronized() y todo lo que hay dentro y configurar la base de datos
-                        //Lo suyo seria en la base de datos meter fecha y hora de cada subida de sintomas y un  record_id alomejor
 
-                        System.out.println("[" + threadName + "]Symptoms saved successfully.");
-                        // Confirm successful storage
+                    System.out.println("[" + threadName + "] Preparing symptoms storage for: "
+                            + this.patientUsername);
+
+                    try {
+
+                        String[] parts = message.split("\\|");
+
+                        boolean sleepiness = Boolean.parseBoolean(parts[2].split("=")[1]);
+                        boolean headache = Boolean.parseBoolean(parts[3].split("=")[1]);
+                        boolean awakenings = Boolean.parseBoolean(parts[4].split("=")[1]);
+                        boolean nonRestorative = Boolean.parseBoolean(parts[5].split("=")[1]);
+
+                        DatabaseManager.saveSymptoms(
+                                this.patientUsername,
+                                sleepiness,
+                                headache,
+                                awakenings,
+                                nonRestorative
+                        );
+
+                        System.out.println("[" + threadName + "] Symptoms saved successfully.");
                         output.println("SYMPTOMS_OK");
-                    } catch (IOException e) {
-                        System.err.println("[" + threadName + "]Error saving symptoms: " + e.getMessage());
+
+                    } catch (SQLException e) {
+
+                        System.err.println("[" + threadName + "] Error saving symptoms: "
+                                + e.getMessage());
+
                         output.println("SYMPTOMS_ERROR");
                     }
-
                 } else if (message.startsWith("SIGNALS|")){
                     System.out.println("[" + threadName + "] Preparing data storage of signals for: " + this.patientUsername);
                     try {
@@ -131,19 +141,14 @@ public class PatientHandler implements Runnable {
                                     + reconstructedEcg.length + " ECG samples and "
                                     + reconstructedEmg.length + " EMG samples received.");
 
-                            // Create date and time format for the file (e.g., 20261104_160530)
-                            String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
-                            String fileName = this.patientUsername + "_" + timestamp + ".txt";
+                            String fileName = PhysiologicalFileManager.saveSignals(
+                                    this.patientUsername,
+                                    message
+                            );
 
-                            // Save to a unique file without using synchronized
-                            try (FileWriter fileWriter = new FileWriter(fileName)) {
-                                fileWriter.write("Patient: " + this.patientUsername + System.lineSeparator());
-                                fileWriter.write("Record Date: " + timestamp + System.lineSeparator());
-                                fileWriter.write("Sensor Data (ECG/EMG): " + System.lineSeparator());
-                                fileWriter.write(message + System.lineSeparator());
-                            }
+                            System.out.println("[" + threadName
+                                    + "] Signals saved successfully in file: " + fileName);
 
-                            System.out.println("[" + threadName + "] Signals saved successfully in file: " + fileName);
                             output.println("SIGNALS_OK");
 
                         } else {
