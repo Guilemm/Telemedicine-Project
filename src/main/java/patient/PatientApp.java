@@ -43,6 +43,11 @@ public class PatientApp {
 
                             System.out.print("Password: ");
                             String password = scanner.nextLine();
+                            String error=validateCredentials(username,password);
+                            if (error!=null) {
+                                System.out.println(error);
+                                break;
+                            }
 
                             boolean registered = client.register(username, password);
                             System.out.println(registered ? "Registration successful" : "Registration failed");
@@ -55,6 +60,11 @@ public class PatientApp {
 
                             System.out.print("Password: ");
                             String password = scanner.nextLine();
+                            String error=validateCredentials(username,password);
+                            if (error!=null) {
+                                System.out.println(error);
+                                break;
+                            }
 
                             loggedIn = client.login(username, password);
                             System.out.println(loggedIn ? "Login successful" : "Invalid credentials");
@@ -163,6 +173,18 @@ public class PatientApp {
 
             System.out.println("Please enter y or n.");
         }
+    }
+    private static String validateCredentials(String username,String password) {
+        if (username.trim().isEmpty()) {
+            return "Username cannot be empty";
+        }
+        if (password.isEmpty()) {
+            return "Password cannot be empty";
+        }
+        if (username.contains("|")||password.contains("|")) {
+            return "Username and password cannot contain the character: |";
+        }
+        return null;
     }
 
 }
