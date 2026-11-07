@@ -6,10 +6,10 @@ import java.util.Vector;
 public class BitalinoConnectionMain {
 
     public static void main(String[] args) {
-        String macAddress="XX:XX:XX:XX:XX:XX"; //Pon aquí la MAC de la pegatina del BITalino
+        String macAddress="XX:XX:XX:XX:XX:XX"; //Pon aquí el puerto COM del BITalino en Windows (p. ej. COM3, ver Bluetooth > Más opciones > Puertos COM) o la ruta del puerto en Mac
         int samplingRate=100; //Valores disponibles en OpenSignals: 10, 100 o 1000 Hz
         int[] channels={0,1,2,3,4,5}; //No de las diapositivas: se leen los 6 canales analógicos para ver en cuál está cada sensor
-        int blockSize=100;
+        int blockSize=500;
 
         BitalinoManager manager=new BitalinoManager();
 
@@ -25,11 +25,16 @@ public class BitalinoConnectionMain {
 
             for (int channel=0;channel<channels.length;channel++) {
                 double[] data=manager.getChannelData(frames,channel);
-                StringBuilder line=new StringBuilder("A"+(channel+1)+":");
-                for (int i=0;i<5&&i<data.length;i++) {
-                    line.append(" ").append(data[i]);
+                double min=data[0];
+                double max=data[0];
+                double sum=0;
+                for (double value:data) {
+                    min=Math.min(min,value);
+                    max=Math.max(max,value);
+                    sum+=value;
                 }
-                System.out.println(line);
+                System.out.println("A"+(channel+1)+" min="+min+" max="+max+" avg="+sum/data.length);
+
             }
 
             manager.stopAcquisition();
