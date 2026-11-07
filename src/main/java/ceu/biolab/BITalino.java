@@ -76,7 +76,7 @@ public class BITalino {
     public void open(String arg, int samplingRate) throws BITalinoException {
         // Decide whether arg is a path or a legacy MAC-like string
         String portPath;
-        if (arg != null && arg.contains("/")) {
+        if (arg!=null&&(arg.contains("/")||arg.toUpperCase().startsWith("COM"))) { //No de las diapositivas: acepta puertos COM de Windows
             portPath = arg;
         } else {
             // legacy MAC flow: we cannot map MAC->port on macOS; choose the first matching port
