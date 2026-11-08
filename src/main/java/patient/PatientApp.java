@@ -15,6 +15,8 @@ public class PatientApp {
         Scanner scanner = new Scanner(System.in);
         PatientClient client = new PatientClient();
 
+        String currentUsername = null;
+
         try {
             client.connect("localhost", 8080);
 
@@ -23,122 +25,153 @@ public class PatientApp {
 
             while (running) {
 
-                System.out.println("\n===== TELEMEDICINE SYSTEM =====");
-                System.out.println("1. Register");
-                System.out.println("2. Login");
-                System.out.println("3. Logout");
-                System.out.println("4. Send symptoms");
-                System.out.println("5. Send signals");
-                System.out.println("0. Exit");
-                System.out.print("Select an option: ");
+                if (!loggedIn) {
 
-                String option = scanner.nextLine();
+                    // AUTHENTICATION MENU
+                    System.out.println("\n===== TELEMEDICINE SYSTEM =====");
+                    System.out.println("1. Register");
+                    System.out.println("2. Login");
+                    System.out.println("0. Exit");
+                    System.out.print("Select an option: ");
 
-                try {
-                    switch (option) {
+                    String option = scanner.nextLine();
 
-                        case "1": {
-                            System.out.print("Username: ");
-                            String username = scanner.nextLine();
+                    try {
+                        switch (option) {
 
-                            System.out.print("Password: ");
-                            String password = scanner.nextLine();
-                            String error=validateCredentials(username,password);
-                            if (error!=null) {
-                                System.out.println(error);
+                            case "1": {
+                                System.out.print("Username: ");
+                                String username = scanner.nextLine();
+
+                                System.out.print("Password: ");
+                                String password = scanner.nextLine();
+
+                                String error = validateCredentials(username, password);
+                                if (error != null) {
+                                    System.out.println(error);
+                                    break;
+                                }
+
+                                boolean registered = client.register(username, password);
+                                System.out.println(registered ? "Registration successful" : "Registration failed");
+
+                                if (registered) {
+                                    loggedIn = client.login(username, password);
+
+                                    if (loggedIn) {
+                                        currentUsername = username;
+                                        System.out.println("Login successful");
+                                    } else {
+                                        System.out.println("Automatic login failed");
+                                    }
+                                }
+
                                 break;
                             }
 
-                            boolean registered = client.register(username, password);
-                            System.out.println(registered ? "Registration successful" : "Registration failed");
-                            break;
-                        }
+                            case "2": {
+                                System.out.print("Username: ");
+                                String username = scanner.nextLine();
 
-                        case "2": {
-                            System.out.print("Username: ");
-                            String username = scanner.nextLine();
+                                System.out.print("Password: ");
+                                String password = scanner.nextLine();
 
-                            System.out.print("Password: ");
-                            String password = scanner.nextLine();
-                            String error=validateCredentials(username,password);
-                            if (error!=null) {
-                                System.out.println(error);
+                                String error = validateCredentials(username, password);
+                                if (error != null) {
+                                    System.out.println(error);
+                                    break;
+                                }
+
+                                loggedIn = client.login(username, password);
+
+                                if (loggedIn) {
+                                    currentUsername = username;
+                                }
+
+                                System.out.println(loggedIn ? "Login successful" : "Invalid credentials");
                                 break;
                             }
 
-                            loggedIn = client.login(username, password);
-                            System.out.println(loggedIn ? "Login successful" : "Invalid credentials");
-                            break;
-                        }
-
-                        case "3": {
-                            if (!loggedIn) {
-                                System.out.println("You are not logged in");
-                                break;
-                            }
-                            client.logout();
-                            loggedIn = false;
-                            System.out.println("Logged out successfully");
-                            break;
-                        }
-
-                        case "4": {
-
-                            if (!loggedIn) {
-                                System.out.println("You must log in before sending symptoms");
+                            case "0": {
+                                running = false;
                                 break;
                             }
 
-                            System.out.println("\nEnter your symptoms:");
-
-                            boolean sleepiness = askYesNo(
-                                    scanner, "Daytime sleepiness");
-                            boolean headache = askYesNo(
-                                    scanner, "Morning headache");
-                            boolean awakenings = askYesNo(
-                                    scanner, "Nighttime awakenings");
-                            boolean nonRestorative = askYesNo(
-                                    scanner, "Non-restorative sleep");
-
-                            Symptoms symptoms = new Symptoms(sleepiness, headache, awakenings, nonRestorative);
-                            String patientname="provisdional para probarlo"; //Cuando se haga la databse con el user habra que meter aqui el nombre sacado de la base de datos
-                            boolean response = client.sendSymptoms(symptoms, patientname);
-                            if (response) {
-                                System.out.println("Symptoms successfully stored on the server.");
-                            } else {
-                                System.out.println("Failed to store symptoms on the server.");
-                            }
-
-                            break;
+                            default:
+                                System.out.println("Invalid option. Try again.");
                         }
 
-                        case "5": {
-
-                            if (!loggedIn) {
-                                System.out.println("You must log in before sending symptoms");
-                                break;
-                            }
-
-                            // Simulated samples until BITalino is integrated
-                            double[] ecg = {512, 515, 518};
-                            double[] emg = {340, 352, 361};
-
-                            String response = client.sendSignals(ecg, emg);
-                            System.out.println("Server: " + response);
-                            break;
-                        }
-
-                        case "0": {
-                            running = false;
-                            break;
-                        }
-
-                        default:
-                            System.out.println("Invalid option. Try again.");
+                    } catch (PatientClientException ex) {
+                        System.err.println("Operation failed: " + ex.getMessage());
                     }
 
-                } catch (PatientClientException ex) {
-                    System.err.println("Operation failed: " + ex.getMessage());
+                } else {
+
+                    // AUTHENTICATED PATIENT MENU
+                    System.out.println("\n===== PATIENT MENU =====");
+                    System.out.println("Welcome, " + currentUsername);
+                    System.out.println("1. Send symptoms");
+                    System.out.println("2. Send signals");
+                    System.out.println("0. Disconnect");
+                    System.out.print("Select an option: ");
+
+                    String option = scanner.nextLine();
+
+                    try {
+                        switch (option) {
+
+                            case "1": {
+
+                                System.out.println("\nEnter your symptoms:");
+
+                                boolean sleepiness = askYesNo(
+                                        scanner, "Daytime sleepiness");
+                                boolean headache = askYesNo(
+                                        scanner, "Morning headache");
+                                boolean awakenings = askYesNo(
+                                        scanner, "Nighttime awakenings");
+                                boolean nonRestorative = askYesNo(
+                                        scanner, "Non-restorative sleep");
+
+                                Symptoms symptoms = new Symptoms(sleepiness, headache, awakenings, nonRestorative);
+                                String patientname = "provisdional para probarlo"; //Cuando se haga la databse con el user habra que meter aqui el nombre sacado de la base de datos
+                                boolean response = client.sendSymptoms(symptoms, patientname);
+
+                                if (response) {
+                                    System.out.println("Symptoms successfully stored on the server.");
+                                } else {
+                                    System.out.println("Failed to store symptoms on the server.");
+                                }
+
+                                break;
+                            }
+
+                            case "2": {
+
+                                // Simulated samples until BITalino is integrated
+                                double[] ecg = {512, 515, 518};
+                                double[] emg = {340, 352, 361};
+
+                                String response = client.sendSignals(ecg, emg);
+                                System.out.println("Server: " + response);
+                                break;
+                            }
+
+                            case "0": {
+                                loggedIn = false;
+                                running = false;
+
+                                System.out.println("Disconnecting from hospital server...");
+                                break;
+                            }
+
+                            default:
+                                System.out.println("Invalid option. Try again.");
+                        }
+
+                    } catch (PatientClientException ex) {
+                        System.err.println("Operation failed: " + ex.getMessage());
+                    }
                 }
             }
 
@@ -147,7 +180,7 @@ public class PatientApp {
 
         } finally {
             try {
-                client.disconnect();
+                client.disconnect(currentUsername);
             } catch (PatientClientException ex) {
                 System.err.println("Disconnect error: " + ex.getMessage());
             }

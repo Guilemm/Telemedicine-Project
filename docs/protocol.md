@@ -50,11 +50,16 @@ All messages are text strings encoded in UTF-8 and terminated with a newline cha
 * **Server Response:** `SIGNAL_END_OK`
 
 ### 7. DISCONNECT
-* **Purpose:** Notify the server that the patient is closing the application or disconnecting.
+* **Purpose:** Notify the server that the client is closing the application or disconnecting, whether authenticated or not.
 * **Sender:** Patient
-* **Format:** `DISCONNECT|<patientName>`
-* **Example:** `DISCONNECT|manuela`
-* **Server Response:** Closes the socket on the server side gracefully.
+* **Format:** 
+    Authenticated patient: `DISCONNECT|<patientName>`
+    Unauthenticated client: `DISCONNECT`
+* **Examples:**
+    `DISCONNECT|manuela` (authenticated patient)
+    `DISCONNECT|` (unauthenticated client)
+* **Server Response:** Closes the socket on the server side gracefully without sending a response message.
+* **Notes:** If the patient is authenticated, the provided patient name must match the username associated with the connection. If the client has not logged in, no patient name is required.
 
 ### 8. ERROR
 * **Purpose:** The server notifies the client that it has received an unknown command.

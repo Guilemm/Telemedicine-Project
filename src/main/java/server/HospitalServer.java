@@ -1,9 +1,11 @@
 package server;
 
+import server.database.DatabaseManager;
 import server.network.PatientHandler;
 
 import java.io.*;
 import java.net.*;
+import java.sql.SQLException;
 import java.util.Scanner;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -18,6 +20,16 @@ public class HospitalServer {
 
     public static void main(String[] args) {
         int port = 8080;
+
+        //Esto hace se creen las tablas de la base de datos si no existen
+        try {
+            DatabaseManager.createTables();
+            System.out.println("Database initialized successfully.");
+        } catch (SQLException e) {
+            System.err.println("Error initializing database: " + e.getMessage());
+            return;
+        }
+
         // Thread 1: Admin (Hears keyboard simultaneously)
         Thread adminThread = new Thread(new Runnable() {
             @Override

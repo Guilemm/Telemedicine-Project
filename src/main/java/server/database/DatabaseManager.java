@@ -124,16 +124,6 @@ public class DatabaseManager {
             }
         }
     }
-    public static void main(String[] args) {
-        try (Connection connection = connect()) {
-            System.out.println("Connection to SQLite established.");
-            createTables();
-            showSymptoms();
-            System.out.println("Patients table created successfully.");
-        } catch (SQLException e) {
-            System.out.println("Error connecting to SQLite: " + e.getMessage());
-        }
-    }
 
 
 }

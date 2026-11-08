@@ -82,6 +82,17 @@ public class PatientHandler implements Runnable {
                             output.println("LOGIN_ERROR");
                         }
                     }
+                //Disconnects
+                else if(message.startsWith("DISCONNECT|") || message.equals("DISCONNECT")){
+
+                    if (message.equals("DISCONNECT")) {
+                        System.out.println("Unauthenticated client requested disconnection.");
+                    } else {
+                        System.out.println("Patient " + patientUsername + " requested disconnection.");
+                    }
+
+                    break;
+                }
                 // Process symptoms
                 else if (message.startsWith("SYMPTOMS|")) {
 
@@ -166,8 +177,6 @@ public class PatientHandler implements Runnable {
                     output.println("ERROR_UNKNOWN_COMMAND");
                 }
             }
-            System.out.println("[" + threadName + "] Patient disconnected successfully.");
-            HospitalServer.activeClients.decrementAndGet();
 
         } catch (SocketException e) {
             // Captures "Connection reset" when client closes program abruptly
@@ -175,6 +184,12 @@ public class PatientHandler implements Runnable {
         } catch (IOException e) {
             System.err.println("[" + threadName + "]Patient connection error: " + e.getMessage());
         }
-        System.out.println("[" + threadName + "]Patient disconnected.");
+        finally {
+            HospitalServer.activeClients.decrementAndGet();
+
+            System.out.println("[" + threadName
+                    + "] Patient disconnected. Active clients: "
+                    + HospitalServer.activeClients.get());
+        }
     }
 }

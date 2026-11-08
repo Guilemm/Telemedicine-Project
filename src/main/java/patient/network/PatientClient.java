@@ -106,22 +106,20 @@ public class PatientClient {
 
         return "LOGIN_OK".equals(response);
     }
-    public void logout() throws PatientClientException {
-        // Notify server that the session is ending
 
-    }
 
-    public void disconnect() throws PatientClientException {
+    public void disconnect(String username) throws PatientClientException {
+
         try {
-            if (bufferedReader != null) {
-                bufferedReader.close();
-            }
-
-            if (printWriter != null) {
-                printWriter.close();
-            }
-
             if (socket != null && !socket.isClosed()) {
+
+                if (username != null) {
+                    printWriter.println("DISCONNECT|" + username);
+                }
+                else{
+                    printWriter.println("DISCONNECT");
+                }
+
                 socket.close();
             }
 
