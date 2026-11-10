@@ -134,8 +134,7 @@ public class PatientApp {
                                         scanner, "Non-restorative sleep");
 
                                 Symptoms symptoms = new Symptoms(sleepiness, headache, awakenings, nonRestorative);
-                                String patientname = "provisdional para probarlo"; //Cuando se haga la databse con el user habra que meter aqui el nombre sacado de la base de datos
-                                boolean response = client.sendSymptoms(symptoms, patientname);
+                                boolean response = client.sendSymptoms(symptoms, currentUsername);
 
                                 if (response) {
                                     System.out.println("Symptoms successfully stored on the server.");
