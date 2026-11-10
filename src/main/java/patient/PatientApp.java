@@ -207,7 +207,7 @@ public class PatientApp {
             System.out.println("Please enter y or n.");
         }
     }
-    private static String validateCredentials(String username,String password) {
+    static String validateCredentials(String username,String password) {
         if (username.trim().isEmpty()) {
             return "Username cannot be empty";
         }
