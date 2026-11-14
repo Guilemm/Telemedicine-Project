@@ -67,7 +67,7 @@ public class PatientClient {
     }
 
 
-    public String sendSignals(double[] ecg, double[] emg) throws PatientClientException{
+    public void sendSignals(String patientName, double[] ecg, double[] emg) throws PatientClientException{
         // Convert ECG to a text divided by comas
         StringBuilder ecgStr = new StringBuilder();
         for (int i = 0; i < ecg.length; i++) {
@@ -82,12 +82,31 @@ public class PatientClient {
             if (i < emg.length - 1) emgStr.append(",");
         }
 
-        // Arrange final message following protocol
-        String message = "SIGNALS|" + ecgStr.toString() + "|" + emgStr.toString();
+        // Send ECG and EMG as separate data messages
+        printWriter.println("SIGNAL_DATA|" + patientName + "|ECG|" + ecgStr);
+        printWriter.println("SIGNAL_DATA|" + patientName + "|EMG|" + emgStr);
 
-        // Send it to server using method sendRequest
-        return sendRequest(message);
+        if (printWriter.checkError()) {
+            throw new PatientClientException(
+                    "Error sending signal data",
+                    new IOException("Error writing to socket")
+            );
+        }
+
     }
+
+    public String sendSignalStart(String patientName)
+            throws PatientClientException {
+
+        return sendRequest("SIGNAL_START|" + patientName + "|ECG,EMG");
+    }
+
+    public String sendSignalEnd(String patientName)
+            throws PatientClientException {
+
+        return sendRequest("SIGNAL_END|" + patientName + "|ECG,EMG");
+    }
+
 
     public boolean register(String username, String password) throws PatientClientException {
 

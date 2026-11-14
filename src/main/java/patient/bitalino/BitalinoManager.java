@@ -8,11 +8,13 @@ import java.util.Vector;
 
 //For doing the part of measuring physiological signals with the bitalino
 public class BitalinoManager {
-    private BITalino bitalino;
+    private final BITalino bitalino;
+
+    public BitalinoManager() {
+        bitalino = new BITalino();
+    }
 
     public Vector<String> findDevices() throws BITalinoException, InterruptedException  {
-
-        bitalino = new BITalino();
 
         Vector<String> ports = bitalino.findDevices();
 
@@ -20,6 +22,48 @@ public class BitalinoManager {
 
         return ports;
     }
+
+    public void startStreaming(String port, int samplingRate) throws Throwable {
+
+        if (port == null) {
+            Vector<String> devices = findDevices();
+
+            if (devices.isEmpty()) {
+                throw new Exception("No BITalino devices found");
+            }
+
+            port = devices.firstElement();
+        }
+
+        connect(port, samplingRate);
+        startAcquisition(new int[]{0, 1});
+    }
+
+    // NO QUITAR ESTE METODO AUNQUE SALGA EN GRIS Overloaded method for automatic port detection, NO QUITAR AUNQUE SALGA EN GRIS de que no se usa, esto sirve para que pueda funcionar en MAC tambien sin poner nada
+    public void startStreaming(int samplingRate) throws Throwable {
+        startStreaming(null, samplingRate);
+    }
+
+    public double[][] streamSignals(int blockSize) throws Throwable {
+
+        // Read one block from BITalino
+        Frame[] frames = readSamples(blockSize);
+
+        // Separate ECG and EMG
+        double[] ecg = getChannelData(frames, 0); //Suponiendo que ECG por A1 y EMG por A2
+        double[] emg = getChannelData(frames, 1);
+
+        return new double[][]{ecg, emg};
+    }
+
+    public void stopStreaming() throws BITalinoException {
+        try {
+            stopAcquisition();
+        } finally {
+            close();
+        }
+    }
+
 
     public void connect(String port, int samplingRate) throws BITalinoException {
 

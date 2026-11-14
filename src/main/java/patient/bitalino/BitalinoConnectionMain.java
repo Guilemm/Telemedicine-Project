@@ -6,7 +6,7 @@ import java.util.Vector;
 public class BitalinoConnectionMain {
 
     public static void main(String[] args) {
-        String macAddress="XX:XX:XX:XX:XX:XX"; //Pon aquí el puerto COM del BITalino en Windows (p. ej. COM3, ver Bluetooth > Más opciones > Puertos COM) o la ruta del puerto en Mac
+        String macAddress="COM4"; //Pon aquí el puerto COM del BITalino en Windows (p. ej. COM3, ver Bluetooth > Más opciones > Puertos COM) o la ruta del puerto en Mac, en mac lo llama macaddress, pero en mi caso es el port en realidad
         int samplingRate=100; //Valores disponibles en OpenSignals: 10, 100 o 1000 Hz
         int[] channels={0,1,2,3,4,5}; //No de las diapositivas: se leen los 6 canales analógicos para ver en cuál está cada sensor
         int blockSize=500;

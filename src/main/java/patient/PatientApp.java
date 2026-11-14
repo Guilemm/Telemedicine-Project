@@ -1,9 +1,13 @@
 package patient;
 
+import ceu.biolab.BITalinoException;
+import ceu.biolab.Frame;
+import patient.bitalino.BitalinoManager;
 import patient.network.PatientClient;
 import patient.network.PatientClientException;
 import patient.symptoms.Symptoms;
 import java.util.Scanner;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 //Este es el main del patient
 public class PatientApp {
@@ -147,11 +151,55 @@ public class PatientApp {
 
                             case "2": {
 
-                                // Simulated samples until BITalino is integrated
-                                double[] ecg = {512, 515, 518};
-                                double[] emg = {340, 352, 361};
+                                BitalinoManager manager = new BitalinoManager();
+                                AtomicBoolean running2 = new AtomicBoolean(true);
 
-                                String response = client.sendSignals(ecg, emg);
+                                // Avisamos al servidor de que empieza la transmisión
+                                String response = client.sendSignalStart(currentUsername);
+
+                                if (response.equals("SIGNAL_START_OK")) {
+
+                                    String usernameToUseInThread = currentUsername;
+
+                                    // Thread responsible for acquiring and sending signals
+                                    Thread acquisitionThread = new Thread(() -> {
+
+                                        try {
+                                            manager.startStreaming("COM4", 100); //En windows poner el nombre del puerto, pero al tener este metodo sobrecargado, en Mac funciona tambien si no se pone el nombre del puerto
+
+                                            // Continuously acquire and send blocks of 500 samples
+                                            while (running2.get()) {
+
+                                                double[][] signals = manager.streamSignals(500);
+
+                                                client.sendSignals(usernameToUseInThread, signals[0], signals[1]);
+                                            }
+
+                                        } catch (Throwable e) {
+                                            System.err.println("Acquisition error: " + e.getMessage());
+
+                                        } finally {
+                                            try {
+                                                manager.stopStreaming();
+                                            } catch (Exception e) {
+                                                System.err.println("Error stopping BITalino: " + e.getMessage());
+                                            }
+                                        }
+                                    });
+
+                                    acquisitionThread.start();
+
+                                    // Main thread waits for the patient to stop acquisition
+                                    System.out.println("Acquiring signals... Press ENTER to stop.");
+                                    scanner.nextLine();
+
+                                    running2.set(false);
+                                    acquisitionThread.join(); //De esta manera el hilo principal espera a que el hilo de la adquisicion termine ya de adquirir muestras para enviar SIGNAL_END
+
+                                    // Notify the server that transmission has finished
+                                    response = client.sendSignalEnd(currentUsername);
+                                }
+
                                 System.out.println("Server: " + response);
                                 break;
                             }
@@ -170,6 +218,8 @@ public class PatientApp {
 
                     } catch (PatientClientException ex) {
                         System.err.println("Operation failed: " + ex.getMessage());
+                    } catch (InterruptedException e) {
+                        throw new RuntimeException(e);
                     }
                 }
             }

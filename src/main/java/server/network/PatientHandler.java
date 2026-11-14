@@ -17,6 +17,10 @@ public class PatientHandler implements Runnable {
     private final Socket patientSocket;
     private String patientUsername = "Unkwon"; //add variable to identify patient in this thread
 
+    private boolean receivingSignals = false;
+    private boolean signalError = false;
+    private String signalFileName = null;
+
     public PatientHandler(Socket patientSocket) {
         this.patientSocket = patientSocket;
     }
@@ -126,53 +130,98 @@ public class PatientHandler implements Runnable {
 
                         output.println("SYMPTOMS_ERROR");
                     }
-                } else if (message.startsWith("SIGNALS|")){
-                    System.out.println("[" + threadName + "] Preparing data storage of signals for: " + this.patientUsername);
-                    try {
-                        // Split the message into its 3 blocks: [0]=SIGNALS, [1]=ECG, [2]=EMG
-                        String[] parts = message.split("\\|");
+                }
+                else if(message.startsWith("SIGNAL_START|")){
 
-                        if (parts.length == 3) {
+                    String[] parts = message.split("\\|");
 
-                            // RECONSTRUCT ECG SIGNAL
-                            String[] ecgStrings = parts[1].split(",");
-                            double[] reconstructedEcg = new double[ecgStrings.length];
-                            for (int i = 0; i < ecgStrings.length; i++) {
-                                reconstructedEcg[i] = Double.parseDouble(ecgStrings[i]);
+                    if(parts.length == 3 && parts[1].equals(patientUsername) && parts[2].equals("ECG,EMG") && !receivingSignals){
+                        try{
+                            // Create a new file for this acquisition
+                            signalFileName = PhysiologicalFileManager.startSignalRecording(patientUsername);
+
+                            receivingSignals = true;
+
+                            System.out.println("[" + threadName + "] Signal acquisition started for: "
+                                    + patientUsername);
+
+                            output.println("SIGNAL_START_OK");
+                        }
+                        catch(IOException e){
+                            System.err.println("Error starting signal recording: " + e.getMessage());
+                            output.println("SIGNAL_START_ERROR");
+                        }
+                    }
+                    else{
+                        output.println("SIGNAL_START_ERROR");
+                    }
+
+                }
+                else if(message.startsWith("SIGNAL_DATA|")){
+
+                    String[] parts = message.split("\\|", -1);
+
+                    if(parts.length == 4 && receivingSignals && parts[1].equals(patientUsername) && (parts[2].equals("ECG") || parts[2].equals("EMG"))){
+
+                        try {
+                            // Reconstruct samples to check they are numeric
+                            String[] samples = parts[3].split(",");
+
+                            if (parts[3].isEmpty()) {
+                                throw new IllegalArgumentException("Empty signal block");
                             }
 
-                            // RECONSTRUCT EMG SIGNAL
-                            String[] emgStrings = parts[2].split(",");
-                            double[] reconstructedEmg = new double[emgStrings.length];
-                            for (int i = 0; i < emgStrings.length; i++) {
-                                reconstructedEmg[i] = Double.parseDouble(emgStrings[i]);
+                            for (String sample : samples) {
+                                Double.parseDouble(sample); //Este bucle comprueba que sean numeros las muestras, viendo si se pueden convertir a double
                             }
 
-                            System.out.println("[" + threadName + "] Signals reconstructed in memory: "
-                                    + reconstructedEcg.length + " ECG samples and "
-                                    + reconstructedEmg.length + " EMG samples received.");
+                            // Append samples to the recording file
+                            PhysiologicalFileManager.appendSignalData(signalFileName, parts[2], parts[3]);
 
-                            String fileName = PhysiologicalFileManager.saveSignals(
-                                    this.patientUsername,
-                                    message
-                            );
+                            System.out.println("[" + threadName + "] Received "
+                                    + samples.length + " samples of " + parts[2]);
 
-                            System.out.println("[" + threadName
-                                    + "] Signals saved successfully in file: " + fileName);
+                        } catch (Exception e) {
+                            signalError = true;
+                            System.err.println("Error processing signal data: " + e.getMessage());
+                        }
+                    }
+                    else{
+                        signalError = true;
+                        System.err.println("Invalid SIGNAL_DATA message.");
+                    }
 
-                            output.println("SIGNALS_OK");
+                }
+                else if(message.startsWith("SIGNAL_END|")){
 
+                    String[] parts = message.split("\\|", -1);
+
+                    if(parts.length == 3 && receivingSignals && parts[1].equals(patientUsername) && parts[2].equals("ECG,EMG")){
+
+                        // Finish the recording
+                        receivingSignals = false;
+
+                        if (signalError) {
+                            output.println("SIGNAL_END_ERROR");
+                            System.err.println("[" + threadName + "] Signal acquisition finished with errors.");
                         } else {
-                            System.err.println("[" + threadName + "] Error: Incorrect signals format.");
-                            output.println("SIGNALS_ERROR");
+                            output.println("SIGNAL_END_OK");
+                            System.out.println("[" + threadName + "] Signal acquisition finished successfully.");
                         }
 
-                    } catch (Exception e) {
-                        // Use general Exception to catch any error when converting text to numbers
-                        System.err.println("[" + threadName + "] Error processing signals: " + e.getMessage());
-                        output.println("SIGNALS_ERROR");
+                        System.out.println("[" + threadName + "] Signals saved in: " + signalFileName);
+
+                        // Reset recording variables
+                        signalFileName = null;
+                        signalError = false;
                     }
-                } else {
+                    else {
+                        output.println("SIGNAL_END_ERROR");
+                        System.err.println("[" + threadName + "] Invalid SIGNAL_END message.");
+                    }
+
+                }
+                else {
                     // Unknown command
                     output.println("ERROR_UNKNOWN_COMMAND");
                 }

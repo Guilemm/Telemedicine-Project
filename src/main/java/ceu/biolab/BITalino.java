@@ -49,7 +49,7 @@ public class BITalino {
                     (sys != null && BITALINO_TTY.matcher(sys).matches()) &&
                             (desc != null && desc.toLowerCase().contains("bitalino"));
             if (looksLikeBitalino) {
-                ports.add(sys != null ? sys : desc);
+                ports.add(sys);
             }
         }
         return ports;
