@@ -4,6 +4,9 @@ import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import server.database.DatabaseManager;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.SQLException;
 import server.HospitalServer;
 import server.storage.PhysiologicalFileManager;
@@ -16,6 +19,9 @@ public class PatientHandler implements Runnable {
 
     private final Socket patientSocket;
     private String patientUsername = "Unkwon"; //add variable to identify patient in this thread
+
+    private int sessionId = -1;
+    private int acquisitionId = -1;
 
     private boolean receivingSignals = false;
     private boolean signalError = false;
@@ -62,7 +68,7 @@ public class PatientHandler implements Runnable {
 
                         String[] parts = message.split("\\|");
 
-                        if (parts.length == 3) {
+                        if (parts.length == 3 && sessionId == -1) {
 
                             String username = parts[1];
                             String password = parts[2];
@@ -71,14 +77,21 @@ public class PatientHandler implements Runnable {
                                 boolean valid = DatabaseManager.validateLogin(username, password);
 
                                 if (valid) {
+
+                                    sessionId = DatabaseManager.createSession(username);
                                     this.patientUsername = username;
-                                    System.out.println("The patient " + patientUsername + " has logged in.");
+
+                                    System.out.println("The patient " + patientUsername
+                                            + " has logged in. Session ID: " + sessionId);
+
                                     output.println("LOGIN_OK");
+
                                 } else {
                                     output.println("LOGIN_ERROR");
                                 }
 
                             } catch (SQLException e) {
+                                System.err.println("Error during login: " + e.getMessage());
                                 output.println("LOGIN_ERROR");
                             }
 
@@ -100,55 +113,84 @@ public class PatientHandler implements Runnable {
                 // Process symptoms
                 else if (message.startsWith("SYMPTOMS|")) {
 
-                    System.out.println("[" + threadName + "] Preparing symptoms storage for: "
-                            + this.patientUsername);
-
-                    try {
-
-                        String[] parts = message.split("\\|");
-
-                        boolean sleepiness = Boolean.parseBoolean(parts[2].split("=")[1]);
-                        boolean headache = Boolean.parseBoolean(parts[3].split("=")[1]);
-                        boolean awakenings = Boolean.parseBoolean(parts[4].split("=")[1]);
-                        boolean nonRestorative = Boolean.parseBoolean(parts[5].split("=")[1]);
-
-                        DatabaseManager.saveSymptoms(
-                                this.patientUsername,
-                                sleepiness,
-                                headache,
-                                awakenings,
-                                nonRestorative
-                        );
-
-                        System.out.println("[" + threadName + "] Symptoms saved successfully.");
-                        output.println("SYMPTOMS_OK");
-
-                    } catch (SQLException e) {
-
-                        System.err.println("[" + threadName + "] Error saving symptoms: "
-                                + e.getMessage());
-
+                    if (sessionId == -1) {
                         output.println("SYMPTOMS_ERROR");
+                    } else {
+
+                        System.out.println("[" + threadName + "] Preparing symptoms storage for: "
+                                + this.patientUsername);
+
+                        try {
+
+                            String[] parts = message.split("\\|");
+
+                            if (parts.length != 6 || !parts[1].equals(patientUsername)) {
+                                output.println("SYMPTOMS_ERROR");
+                            } else {
+
+                                boolean sleepiness = Boolean.parseBoolean(parts[2].split("=")[1]);
+                                boolean headache = Boolean.parseBoolean(parts[3].split("=")[1]);
+                                boolean awakenings = Boolean.parseBoolean(parts[4].split("=")[1]);
+                                boolean nonRestorative = Boolean.parseBoolean(parts[5].split("=")[1]);
+
+                                DatabaseManager.saveSymptoms(
+                                        this.patientUsername,
+                                        sessionId,
+                                        sleepiness,
+                                        headache,
+                                        awakenings,
+                                        nonRestorative
+                                );
+
+                                System.out.println("[" + threadName + "] Symptoms saved successfully.");
+                                output.println("SYMPTOMS_OK");
+                            }
+
+                        } catch (SQLException | RuntimeException e) {
+
+                            System.err.println("[" + threadName + "] Error saving symptoms: "
+                                    + e.getMessage());
+
+                            output.println("SYMPTOMS_ERROR");
+                        }
                     }
                 }
                 else if(message.startsWith("SIGNAL_START|")){
 
                     String[] parts = message.split("\\|");
 
-                    if(parts.length == 3 && parts[1].equals(patientUsername) && parts[2].equals("ECG,EMG") && !receivingSignals){
+                    if(parts.length == 3 && sessionId != -1 && parts[1].equals(patientUsername) && parts[2].equals("ECG,EMG") && !receivingSignals){
                         try{
                             // Create a new file for this acquisition
-                            signalFileName = PhysiologicalFileManager.startSignalRecording(patientUsername);
+                            signalFileName = PhysiologicalFileManager.startSignalRecording(patientUsername, sessionId);
+
+                            // Register the acquisition in SQLite
+                            acquisitionId = DatabaseManager.createAcquisition(sessionId, signalFileName);
 
                             receivingSignals = true;
+                            signalError = false;
 
                             System.out.println("[" + threadName + "] Signal acquisition started for: "
-                                    + patientUsername);
+                                    + patientUsername + ". Acquisition ID: " + acquisitionId);
 
                             output.println("SIGNAL_START_OK");
                         }
-                        catch(IOException e){
+                        catch(IOException | SQLException e){
                             System.err.println("Error starting signal recording: " + e.getMessage());
+
+                            // If the TXT was created but SQLite failed, delete the TXT
+                            if (signalFileName != null && acquisitionId == -1) {
+                                try {
+                                    Files.deleteIfExists(Path.of(signalFileName));
+                                } catch (IOException ex) {
+                                    System.err.println("Error deleting incomplete recording: " + ex.getMessage());
+                                }
+                            }
+
+                            signalFileName = null;
+                            acquisitionId = -1;
+                            receivingSignals = false;
+
                             output.println("SIGNAL_START_ERROR");
                         }
                     }
@@ -192,28 +234,65 @@ public class PatientHandler implements Runnable {
                     }
 
                 }
-                else if(message.startsWith("SIGNAL_END|")){
+                else if(message.startsWith("SIGNAL_END|") || message.startsWith("SIGNAL_END_ERROR|")){
 
                     String[] parts = message.split("\\|", -1);
 
                     if(parts.length == 3 && receivingSignals && parts[1].equals(patientUsername) && parts[2].equals("ECG,EMG")){
 
-                        // Finish the recording
-                        receivingSignals = false;
+                        boolean clientError = message.startsWith("SIGNAL_END_ERROR|");
 
-                        if (signalError) {
-                            output.println("SIGNAL_END_ERROR");
-                            System.err.println("[" + threadName + "] Signal acquisition finished with errors.");
-                        } else {
-                            output.println("SIGNAL_END_OK");
-                            System.out.println("[" + threadName + "] Signal acquisition finished successfully.");
+                        String status = (signalError || clientError)
+                                ? "INTERRUPTED"
+                                : "COMPLETED";
+
+                        boolean txtSaved = false;
+                        boolean dbSaved = false;
+
+                        // Finish recording in TXT
+                        try {
+                            PhysiologicalFileManager.endSignalRecording(signalFileName, status);
+                            txtSaved = true;
+                        } catch (IOException e) {
+                            System.err.println("Error finishing TXT: " + e.getMessage());
                         }
 
-                        System.out.println("[" + threadName + "] Signals saved in: " + signalFileName);
+                        // Finish acquisition in SQLite
+                        try {
+                            DatabaseManager.endAcquisition(acquisitionId, status);
+                            dbSaved = true;
+                        } catch (SQLException e) {
+                            System.err.println("Error finishing SQLite acquisition: " + e.getMessage());
+                        }
 
-                        // Reset recording variables
-                        signalFileName = null;
-                        signalError = false;
+                        // Check if both operations succeeded
+                        if (txtSaved && dbSaved) {
+
+                            receivingSignals = false;
+
+                            if (signalError || clientError) {
+                                output.println("SIGNAL_END_ERROR");
+                                System.err.println("[" + threadName
+                                        + "] Signal acquisition interrupted.");
+                            } else {
+                                output.println("SIGNAL_END_OK");
+                                System.out.println("[" + threadName
+                                        + "] Signal acquisition finished successfully.");
+                            }
+
+                            System.out.println("[" + threadName
+                                    + "] Signals saved in: " + signalFileName);
+
+                            // Reset recording variables
+                            signalFileName = null;
+                            signalError = false;
+                            acquisitionId = -1;
+
+                        } else {
+                            output.println("SIGNAL_END_ERROR");
+                            System.err.println("[" + threadName
+                                    + "] Error finishing signal acquisition.");
+                        }
                     }
                     else {
                         output.println("SIGNAL_END_ERROR");
@@ -234,6 +313,31 @@ public class PatientHandler implements Runnable {
             System.err.println("[" + threadName + "]Patient connection error: " + e.getMessage());
         }
         finally {
+            // Close any acquisition that was still active
+            if (acquisitionId != -1) {
+                // Finish the TXT recording
+                try {
+                    PhysiologicalFileManager.endSignalRecording(signalFileName, "INTERRUPTED");
+                } catch (IOException e) {
+                    System.err.println("Error closing TXT: " + e.getMessage());
+                }
+                // Finish the acquisition in SQLite
+                try {
+                    DatabaseManager.endAcquisition(acquisitionId, "INTERRUPTED");
+                } catch (SQLException e) {
+                    System.err.println("Error closing acquisition in SQLite: " + e.getMessage());
+                }
+            }
+
+            // Close the patient's login session
+            if (sessionId != -1) {
+                try {
+                    DatabaseManager.endSession(sessionId);
+                } catch (SQLException e) {
+                    System.err.println("Error closing session: " + e.getMessage());
+                }
+            }
+
             HospitalServer.activeClients.decrementAndGet();
 
             System.out.println("[" + threadName

@@ -153,6 +153,7 @@ public class PatientApp {
 
                                 BitalinoManager manager = new BitalinoManager();
                                 AtomicBoolean running2 = new AtomicBoolean(true);
+                                AtomicBoolean acquisitionError = new AtomicBoolean(false);
 
                                 // Avisamos al servidor de que empieza la transmisión
                                 String response = client.sendSignalStart(currentUsername);
@@ -176,6 +177,7 @@ public class PatientApp {
                                             }
 
                                         } catch (Throwable e) {
+                                            acquisitionError.set(true);
                                             System.err.println("Acquisition error: " + e.getMessage());
 
                                         } finally {
@@ -190,14 +192,17 @@ public class PatientApp {
                                     acquisitionThread.start();
 
                                     // Main thread waits for the patient to stop acquisition
-                                    System.out.println("Acquiring signals... Press ENTER to stop.");
+                                    System.out.println("Acquiring signals... Press ENTER to stop or to continue in case no Bluetooth device is found");
                                     scanner.nextLine();
 
                                     running2.set(false);
                                     acquisitionThread.join(); //De esta manera el hilo principal espera a que el hilo de la adquisicion termine ya de adquirir muestras para enviar SIGNAL_END
 
-                                    // Notify the server that transmission has finished
-                                    response = client.sendSignalEnd(currentUsername);
+                                    if (acquisitionError.get()) {
+                                        response = client.sendSignalEndError(currentUsername);
+                                    } else {
+                                        response = client.sendSignalEnd(currentUsername);
+                                    }
                                 }
 
                                 System.out.println("Server: " + response);

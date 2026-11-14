@@ -107,6 +107,12 @@ public class PatientClient {
         return sendRequest("SIGNAL_END|" + patientName + "|ECG,EMG");
     }
 
+    public String sendSignalEndError(String patientName)
+            throws PatientClientException {
+
+        return sendRequest("SIGNAL_END_ERROR|" + patientName + "|ECG,EMG");
+    }
+
 
     public boolean register(String username, String password) throws PatientClientException {
 

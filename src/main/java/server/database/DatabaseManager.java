@@ -13,7 +13,14 @@ public class DatabaseManager {
     private static final String URL = "jdbc:sqlite:telemedicine.db";
 
     public static Connection connect() throws SQLException {
-        return DriverManager.getConnection(URL);
+
+        Connection connection = DriverManager.getConnection(URL);
+
+        try (Statement statement = connection.createStatement()) {
+            statement.execute("PRAGMA foreign_keys = ON");
+        }
+
+        return connection;
     }
 
     public static void createTables() throws SQLException {
@@ -29,15 +36,31 @@ public class DatabaseManager {
             statement.execute(sql);
         }
 
+        String sessionsSql = "CREATE TABLE IF NOT EXISTS sessions (" +
+                "session_id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                "username TEXT NOT NULL, " +
+                "start_time TEXT NOT NULL, " +
+                "end_time TEXT, " +
+                "FOREIGN KEY(username) REFERENCES patients(username)" +
+                ")";
+
+        try (Connection connection = connect();
+             Statement statement = connection.createStatement()) {
+
+            statement.execute(sessionsSql);
+        }
+
         String symptomsSql = "CREATE TABLE IF NOT EXISTS symptoms (" +
                 "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
                 "username TEXT NOT NULL, " +
+                "session_id INTEGER NOT NULL, "+
                 "daytime_sleepiness INTEGER NOT NULL, " +
                 "morning_headache INTEGER NOT NULL, " +
                 "nighttime_awakenings INTEGER NOT NULL, " +
                 "non_restorative_sleep INTEGER NOT NULL, " +
                 "date_time TEXT NOT NULL, " +
-                "FOREIGN KEY(username) REFERENCES patients(username)" +
+                "FOREIGN KEY(username) REFERENCES patients(username), " +
+                "FOREIGN KEY(session_id) REFERENCES sessions(session_id)" +
                 ")";
 
         try (Connection connection = connect();
@@ -45,27 +68,130 @@ public class DatabaseManager {
 
             statement.execute(symptomsSql);
         }
+
+
+        String acquisitionsSql = "CREATE TABLE IF NOT EXISTS acquisitions (" +
+                "acquisition_id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                "session_id INTEGER NOT NULL, " +
+                "start_time TEXT NOT NULL, " +
+                "end_time TEXT, " +
+                "file_path TEXT NOT NULL, " +
+                "status TEXT NOT NULL, " +
+                "FOREIGN KEY(session_id) REFERENCES sessions(session_id)" +
+                ")";
+
+        try (Connection connection = connect();
+             Statement statement = connection.createStatement()) {
+
+            statement.execute(acquisitionsSql);
+        }
+    }
+
+    public static int createSession(String username) throws SQLException {
+
+        String sql = "INSERT INTO sessions (username, start_time) VALUES (?, ?)";
+
+        try (Connection connection = connect();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            statement.setString(1, username);
+            statement.setString(2, LocalDateTime.now().toString());
+
+            statement.executeUpdate();
+
+            // Recuperamos el session_id generado automáticamente por SQLite, hay que hacerlo asi, ya que al haber varios pacientes si simplemente miramos la last inserted row en general podriamos coger la sessionID de otra sesion
+            try (Statement idStatement = connection.createStatement();
+                 ResultSet result = idStatement.executeQuery("SELECT last_insert_rowid()")) {
+
+                if (result.next()) {
+                    return result.getInt(1);
+                }
+            }
+
+            throw new SQLException("Could not retrieve the generated session ID");
+        }
+    }
+
+    public static void endSession(int sessionId) throws SQLException {
+
+        String sql = "UPDATE sessions SET end_time = ? " +
+                "WHERE session_id = ? AND end_time IS NULL";
+
+        try (Connection connection = connect();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            statement.setString(1, LocalDateTime.now().toString());
+            statement.setInt(2, sessionId);
+
+            statement.executeUpdate();
+        }
+    }
+
+    public static int createAcquisition(int sessionId, String filePath) throws SQLException {
+
+        String sql = "INSERT INTO acquisitions (session_id, start_time, file_path, status) " +
+                "VALUES (?, ?, ?, ?)";
+
+        try (Connection connection = connect();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            statement.setInt(1, sessionId);
+            statement.setString(2, LocalDateTime.now().toString());
+            statement.setString(3, filePath);
+            statement.setString(4, "ACTIVE");
+
+            statement.executeUpdate();
+
+            // Recuperamos el acquisition_id generado por SQLite en esta conexión
+            try (Statement idStatement = connection.createStatement();
+                 ResultSet result = idStatement.executeQuery("SELECT last_insert_rowid()")) {
+
+                if (result.next()) {
+                    return result.getInt(1);
+                }
+            }
+
+            throw new SQLException("Could not retrieve the generated acquisition ID");
+        }
+    }
+
+    public static void endAcquisition(int acquisitionId, String status) throws SQLException {
+
+        String sql = "UPDATE acquisitions SET end_time = ?, status = ? " +
+                "WHERE acquisition_id = ? AND end_time IS NULL";
+
+        try (Connection connection = connect();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            statement.setString(1, LocalDateTime.now().toString());
+            statement.setString(2, status);
+            statement.setInt(3, acquisitionId);
+
+            statement.executeUpdate();
+        }
     }
 
     public static void saveSymptoms(String username,
+                                    int sessionId,
                                     boolean daytimeSleepiness,
                                     boolean morningHeadache,
                                     boolean nighttimeAwakenings,
                                     boolean nonRestorativeSleep) throws SQLException {
 
         String sql = "INSERT INTO symptoms " +
-                "(username, daytime_sleepiness, morning_headache, nighttime_awakenings, non_restorative_sleep, date_time) " +
-                "VALUES (?, ?, ?, ?, ?, ?)";
+                "(username, session_id, daytime_sleepiness, morning_headache, nighttime_awakenings, non_restorative_sleep, date_time) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?)";
 
         try (Connection connection = connect();
              PreparedStatement statement = connection.prepareStatement(sql)) {
 
             statement.setString(1, username);
-            statement.setBoolean(2, daytimeSleepiness);
-            statement.setBoolean(3, morningHeadache);
-            statement.setBoolean(4, nighttimeAwakenings);
-            statement.setBoolean(5, nonRestorativeSleep);
-            statement.setString(6, LocalDateTime.now().toString());
+            statement.setInt(2, sessionId);
+            statement.setBoolean(3, daytimeSleepiness);
+            statement.setBoolean(4, morningHeadache);
+            statement.setBoolean(5, nighttimeAwakenings);
+            statement.setBoolean(6, nonRestorativeSleep);
+            statement.setString(7, LocalDateTime.now().toString());
 
             statement.executeUpdate();
         }
