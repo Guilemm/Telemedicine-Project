@@ -47,21 +47,24 @@ public class MultiplePatientsTest {
                                 new InputStreamReader(socket.getInputStream())
                         );
 
-                        // Send a message to the server
-                        String message = "Hello from Patient " + patientId;
-                        output.println(message);
+
+                        // Send a valid protocol message
+                        output.println("LOGIN|test|test123");
 
                         System.out.println("Patient " + patientId
                                 + " connected using port "
                                 + socket.getLocalPort());
 
-                        // Receive server response
+
                         String response = input.readLine();
 
                         System.out.println("Patient " + patientId
                                 + " received: " + response);
 
-                        return response != null && !response.isBlank();
+
+                        output.println("DISCONNECT|test");
+
+                        return "LOGIN_OK".equals(response);
                     }
                 });
 
@@ -107,24 +110,24 @@ public class MultiplePatientsTest {
                 );
 
                 // Send patient message
-                String message = "Hello from Patient " + patientId;
-                output.println(message);
+                // Send a valid LOGIN message
+                output.println("LOGIN|test|test123");
 
                 System.out.println("Patient " + patientId
                         + " connected using local port "
                         + socket.getLocalPort());
 
-                // Receive server response
+// Receive server response
                 String response = input.readLine();
 
                 System.out.println("Patient " + patientId
                         + " received: " + response);
 
-                // Verify the server response
-                assertEquals(
-                        "Hello Patient! Message saved on the server.",
-                        response
-                );
+// Verify the current protocol response
+                assertEquals("LOGIN_OK", response);
+
+// Disconnect correctly
+                output.println("DISCONNECT|test");
             }
 
             // Wait 2 seconds before connecting the next patient
