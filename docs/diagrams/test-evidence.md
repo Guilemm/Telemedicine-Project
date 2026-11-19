@@ -42,7 +42,7 @@ The `PatientHandlerTest` test class currently contains seven tests.
 
 ## 4. Multiple Client Tests
 
-Concurrency tests were performed to verify that the Hospital Server can manage multiple client connections.
+The multiple-client tests use an independent test server with the real PatientHandler implementation and automatically select an available local port. Therefore, the Hospital Server does not need to be started manually before running the automated test suite.
 
 ### Simultaneous Connections
 
