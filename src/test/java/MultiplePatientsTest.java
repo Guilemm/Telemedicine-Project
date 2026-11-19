@@ -2,6 +2,8 @@ import org.junit.jupiter.api.Test;
 
 import java.io.*;
 import java.net.Socket;
+import java.net.ServerSocket;
+import server.network.PatientHandler;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.*;
@@ -9,14 +11,40 @@ import java.util.concurrent.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 public class MultiplePatientsTest {
+    private Thread startTestServer(ServerSocket serverSocket) {
+
+        Thread serverThread = new Thread(() -> {
+            try {
+                while (!serverSocket.isClosed()) {
+
+                    Socket patientSocket = serverSocket.accept();
+
+                    PatientHandler handler = new PatientHandler(patientSocket);
+                    Thread clientThread = new Thread(handler);
+                    clientThread.start();
+                }
+
+            } catch (IOException e) {
+                if (!serverSocket.isClosed()) {
+                    System.out.println("Test server error: " + e.getMessage());
+                }
+            }
+        });
+
+        serverThread.start();
+        return serverThread;
+    }
 
     @Test
     void testMultiplePatientsConnection() throws Exception {
 
         int numberOfPatients = 10;
         String serverAddress = "localhost";
-        int port = 8080;
 
+        ServerSocket testServer = new ServerSocket(0);
+        int port = testServer.getLocalPort();
+
+        Thread serverThread = startTestServer(testServer);
         // STEP 1: Create a pool of 10 threads
         ExecutorService executor = Executors.newFixedThreadPool(numberOfPatients);
 
@@ -82,6 +110,8 @@ public class MultiplePatientsTest {
 
         } finally {
             executor.shutdownNow();
+            testServer.close();
+            serverThread.join(2000);
         }
     }
 
@@ -90,7 +120,12 @@ public class MultiplePatientsTest {
 
         int numberOfPatients = 5;
         String serverAddress = "localhost";
-        int port = 8080;
+
+        // Create an independent test server using a free port
+        ServerSocket testServer = new ServerSocket(0);
+        int port = testServer.getLocalPort();
+
+        Thread serverThread = startTestServer(testServer);
 
         // Connect patients one by one, every 2 seconds
         for (int i = 1; i <= numberOfPatients; i++) {
@@ -109,7 +144,6 @@ public class MultiplePatientsTest {
                         new InputStreamReader(socket.getInputStream())
                 );
 
-                // Send patient message
                 // Send a valid LOGIN message
                 output.println("LOGIN|test|test123");
 
@@ -117,16 +151,16 @@ public class MultiplePatientsTest {
                         + " connected using local port "
                         + socket.getLocalPort());
 
-// Receive server response
+                // Receive server response
                 String response = input.readLine();
 
                 System.out.println("Patient " + patientId
                         + " received: " + response);
 
-// Verify the current protocol response
+                // Verify the current protocol response
                 assertEquals("LOGIN_OK", response);
 
-// Disconnect correctly
+                // Disconnect correctly
                 output.println("DISCONNECT|test");
             }
 
@@ -135,5 +169,9 @@ public class MultiplePatientsTest {
                 Thread.sleep(2000);
             }
         }
+
+        // Close the independent test server
+        testServer.close();
+        serverThread.join(2000);
     }
 }
