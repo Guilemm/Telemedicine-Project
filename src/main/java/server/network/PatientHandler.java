@@ -128,10 +128,17 @@ public class PatientHandler implements Runnable {
                                 output.println("SYMPTOMS_ERROR");
                             } else {
 
-                                boolean sleepiness = Boolean.parseBoolean(parts[2].split("=")[1]);
-                                boolean headache = Boolean.parseBoolean(parts[3].split("=")[1]);
-                                boolean awakenings = Boolean.parseBoolean(parts[4].split("=")[1]);
-                                boolean nonRestorative = Boolean.parseBoolean(parts[5].split("=")[1]);
+                                boolean sleepiness = parseBooleanField(
+                                        parts[2], "daytimeSleepiness");
+
+                                boolean headache = parseBooleanField(
+                                        parts[3], "morningHeadache");
+
+                                boolean awakenings = parseBooleanField(
+                                        parts[4], "nighttimeAwakenings");
+
+                                boolean nonRestorative = parseBooleanField(
+                                        parts[5], "nonRestorativeSleep");
 
                                 DatabaseManager.saveSymptoms(
                                         this.patientUsername,
@@ -344,5 +351,23 @@ public class PatientHandler implements Runnable {
                     + "] Patient disconnected. Active clients: "
                     + HospitalServer.activeClients.get());
         }
+    }
+    private boolean parseBooleanField(String field, String expectedName) {
+
+        String[] parts = field.split("=", -1);
+
+        if (parts.length != 2) {
+            throw new IllegalArgumentException("Invalid field format");
+        }
+
+        if (!parts[0].equals(expectedName)) {
+            throw new IllegalArgumentException("Unexpected field: " + parts[0]);
+        }
+
+        if (!parts[1].equals("true") && !parts[1].equals("false")) {
+            throw new IllegalArgumentException("Invalid boolean value");
+        }
+
+        return Boolean.parseBoolean(parts[1]);
     }
 }
