@@ -1,100 +1,173 @@
 # Communication Protocol - OSA Telemedicine Project
 
-This document defines the exact format of the messages exchanged between the Patient (Client) and the Server. Both sides must respect this structure.
+This document defines the communication protocol used between the Patient Application (client) and the Hospital Server.
 
 ## General Structure
-All messages are text strings encoded in UTF-8 and terminated with a newline character (`\n`). Fields within the message are separated by the `|` character.
+
+All messages are text strings encoded in UTF-8 and terminated with a newline character (`\n`).
+
+Fields are separated using the `|` character.
+
+The authenticated patient's username is used to identify patient-specific messages.
 
 ---
 
-### 1. REGISTER
-* **Purpose:** Register a new patient in the system.
-* **Sender:** Patient
-* **Format:** `REGISTER|<username>|<password>`
-* **Example:** `REGISTER|manuela123|mySecretPassword`
-* **Server Response:** `REGISTER_OK` or `REGISTER_ERROR|<reason>`
+## 1. REGISTER
 
-### 2. LOGIN
-* **Purpose:** Authenticate a registered patient.
-* **Sender:** Patient
-* **Format:** `LOGIN|<username>|<password>`
-* **Example:** `LOGIN|manuela123|mySecretPassword`
-* **Server Response:** `LOGIN_OK` or `LOGIN_ERROR`
+**Purpose:** Register a new patient in the system.
 
-### 3. SYMPTOMS
-* **Purpose:** Send the 4 main symptoms of obstructive sleep apnea (OSA).
-* **Sender:** Patient
-* **Format:** `SYMPTOMS|<patientName>|daytimeSleepiness=<true/false>|morningHeadache=<true/false>|nighttimeAwakenings=<true/false>|nonRestorativeSleep=<true/false>`
-* **Example:** `SYMPTOMS|manuela|daytimeSleepiness=true|morningHeadache=false|nighttimeAwakenings=true|nonRestorativeSleep=false`
-* **Server Response:** `SYMPTOMS_OK` or `SYMPTOMS_ERROR`
+**Sender:** Patient Application
 
-### 4. SIGNAL_START
-* **Purpose:** Notify the server that the transmission of a physiological signal in blocks is about to start.
-* **Sender:** Patient
-* **Format:** `SIGNAL_START|<patientName>|<signal_types>`
-* **Example:** `SIGNAL_START|manuela|ECG,EMG`
-* **Server Response:** `SIGNAL_START_OK or SIGNAL_START_ERROR`
-* **Description:** If the request is valid, the server creates a new TXT recording file and registers a new acquisition in the SQLite database. Each acquisition is assigned a unique acquisition ID and linked to the patient's current session ID. The acquisition start time is recorded, and its initial status is set to ACTIVE.
+**Format:**
 
-### 5. SIGNAL_DATA
-* **Purpose:** Send a block of physiological signal samples to the server during an active acquisition.
-* **Sender:** Patient
-* **Format:** `SIGNAL_DATA|<patientName>|<signal_type>|<value1>,<value2>,<value3>...`
-* **Example:** `SIGNAL_DATA|manuela|ECG|512,515,518` or `SIGNAL_DATA|manuela|EMG|512,515,518`
-* **Server Response:** No response is sent for individual blocks to avoid unnecessary network traffic.
-* **Description:** Each message contains samples from one signal type (ECG or EMG). The server validates the samples and appends them to the recording file. If an error occurs, it is recorded internally and reported when the acquisition ends.
+`REGISTER|<username>|<password>`
 
-### 6. SIGNAL_END
-* **Purpose:** Notify the server that the transmission of the signal has finished and obtain the final acquisition status.
-* **Sender:** Patient
-* **Format:** `SIGNAL_END|<patientName>|<signal_types>`
-* **Example:** `SIGNAL_END|manuela|ECG,EMG`
-* **Server Response:** `SIGNAL_END_OK` or `SIGNAL_END_ERROR`
-* **Description:** The server finishes the active acquisition, records its end time, and updates its status in both the TXT file and SQLite database. If no signal processing errors were detected, the acquisition is marked as COMPLETED and the server responds with SIGNAL_END_OK. Otherwise, it is marked as INTERRUPTED and the server responds with SIGNAL_END_ERROR.
+**Example:**
 
-### 7. SIGNAL_END_ERROR
-* **Purpose:** Notify the server that physiological signal acquisition was interrupted due to an error.
-* **Sender:** Patient
-* **Format:** `SIGNAL_END_ERROR|<patientName>|<signal_types>`
-* **Example:** `SIGNAL_END_ERROR|manuela|ECG,EMG`
-* **Server Response:** `SIGNAL_END_ERROR`
-* **Description:** This message is sent when the patient application detects an acquisition failure, such as a Bluetooth connection error, device disconnection, or signal transmission failure. The server terminates the active acquisition, records its end time, and sets its status to INTERRUPTED in both the TXT recording file and SQLite database. Previously received samples are preserved.
+`REGISTER|patient01|myPassword`
 
-### 8. DISCONNECT
-* **Purpose:** Notify the server that the client is closing the application or disconnecting, whether authenticated or not.
-* **Sender:** Patient
-* **Format:** 
-    Authenticated patient: `DISCONNECT|<patientName>`
-    Unauthenticated client: `DISCONNECT`
-* **Examples:**
-    `DISCONNECT|manuela` (authenticated patient)
-    `DISCONNECT|` (unauthenticated client)
-* **Server Response:** No response is sent.
-* **Description:** The server closes the client connection and records the end time of the patient's login session in SQLite. If an acquisition is still active, it is finalized with status INTERRUPTED. Previously stored records are preserved.
+**Server Response:**
 
-### 9. ERROR
-* **Purpose:** The server notifies the client that it has received an unknown command.
-* **Sender:** Server
-* **Format:** `ERROR_UNKNOWN_COMMAND`
+- `REGISTER_OK`
+- `REGISTER_ERROR`
 
+`REGISTER_OK` indicates that the patient was successfully registered.
 
+`REGISTER_ERROR` indicates that the registration could not be completed, for example because the username already exists or the database operation failed.
 
-### Session and Acquisition Management
-Each authenticated patient is associated with a unique session ID generated by the hospital server upon successful login.
+---
 
-The server stores the session ID, patient username, start time, and end time in the SQLite database.
+## 2. LOGIN
 
-Each physiological signal acquisition is assigned a unique acquisition ID and linked to the corresponding session ID.
+**Purpose:** Authenticate a registered patient and start a new monitoring session.
 
-The following acquisition statuses are supported:
-* **ACTIVE:** The acquisition has started and is currently in progress.
-* **COMPLETED:** The acquisition has finished successfully.
-* **INTERRUPTED:** The acquisition was terminated due to an error or unexpected disconnection.
+**Sender:** Patient Application
 
-The ACTIVE status can only be observed in the SQLite database while an acquisition is in progress. In contrast, TXT recording files do not initially contain a status field. The status and end time are only added when the acquisition finishes, meaning that only COMPLETED or INTERRUPTED can appear in the TXT files under normal operation.
+**Format:**
 
-Physiological signal samples are stored in individual TXT files, while SQLite maintains the acquisition ID, session ID, timestamps, file path, and acquisition status.
+`LOGIN|<username>|<password>`
 
-The relationship between patients, sessions, and acquisitions ensures that all recorded data can be associated with the correct patient.
+**Example:**
 
-Session and acquisition IDs are managed internally by the server and are not included in the current client-server message formats.
+`LOGIN|patient01|myPassword`
+
+**Server Response:**
+
+- `LOGIN_OK`
+- `LOGIN_ERROR`
+
+After a successful login, the Hospital Server creates a new session in the SQLite database and associates it with the authenticated username.
+
+Only one active login session is maintained by each connected `PatientHandler`.
+
+---
+
+## 3. SYMPTOMS
+
+**Purpose:** Send the four patient-reported symptoms associated with the OSA telemonitoring application.
+
+**Sender:** Patient Application
+
+**Format:**
+
+`SYMPTOMS|<username>|daytimeSleepiness=<true/false>|morningHeadache=<true/false>|nighttimeAwakenings=<true/false>|nonRestorativeSleep=<true/false>`
+
+**Example:**
+
+`SYMPTOMS|patient01|daytimeSleepiness=true|morningHeadache=false|nighttimeAwakenings=true|nonRestorativeSleep=false`
+
+**Server Response:**
+
+- `SYMPTOMS_OK`
+- `SYMPTOMS_ERROR`
+
+The server verifies that:
+
+- The patient is authenticated.
+- The message contains exactly the expected fields.
+- The username corresponds to the authenticated patient.
+- Every symptom has the expected field name.
+- Every symptom value is exactly `true` or `false`.
+
+If any validation fails, the information is not stored and the server returns `SYMPTOMS_ERROR`.
+
+---
+
+## 4. SIGNAL_START
+
+**Purpose:** Notify the Hospital Server that a new ECG and EMG acquisition is about to begin.
+
+**Sender:** Patient Application
+
+**Format:**
+
+`SIGNAL_START|<username>|ECG,EMG`
+
+**Example:**
+
+`SIGNAL_START|patient01|ECG,EMG`
+
+**Server Response:**
+
+- `SIGNAL_START_OK`
+- `SIGNAL_START_ERROR`
+
+The server verifies that:
+
+- The patient has an active authenticated session.
+- The username matches the authenticated patient.
+- The signal types are exactly `ECG,EMG`.
+- There is no acquisition already active for this connection.
+
+If the request is valid, the server:
+
+1. Creates a new physiological recording TXT file.
+2. Creates a new acquisition entry in SQLite.
+3. Associates the acquisition with the current session.
+4. Assigns an acquisition ID.
+5. Records the acquisition start.
+6. Sets the acquisition as active.
+
+The server then returns `SIGNAL_START_OK`.
+
+---
+
+## 5. SIGNAL_DATA
+
+**Purpose:** Send physiological samples during an active acquisition.
+
+**Sender:** Patient Application
+
+ECG and EMG are transmitted in separate protocol messages.
+
+**ECG format:**
+
+`SIGNAL_DATA|<username>|ECG|<value1>,<value2>,<value3>,...`
+
+**EMG format:**
+
+`SIGNAL_DATA|<username>|EMG|<value1>,<value2>,<value3>,...`
+
+**Examples:**
+
+`SIGNAL_DATA|patient01|ECG|512.0,515.0,518.0`
+
+`SIGNAL_DATA|patient01|EMG|340.0,352.0,361.0`
+
+**Server Response:**
+
+No response is sent for each individual `SIGNAL_DATA` message to avoid unnecessary network traffic during continuous acquisition.
+
+The server verifies that:
+
+- An acquisition is currently active.
+- The username corresponds to the authenticated patient.
+- The signal type is either `ECG` or `EMG`.
+- The signal block is not empty.
+- Every received sample can be interpreted as a numerical value.
+
+Valid samples are appended to the physiological recording TXT file.
+
+If invalid signal data is received, the server marks an internal signal error. The acquisition can continue, but its final status will be `INTERRUPTED`.
+
+###
