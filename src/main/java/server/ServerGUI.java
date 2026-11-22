@@ -17,19 +17,23 @@ import java.net.Socket;
 import java.net.SocketException;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
+import server.network.DoctorHandler;
 
 public class ServerGUI extends JFrame {
 
     private static final int PORT = 8080;
+    private static final int DOCTOR_PORT = 8081;
     private static final String ADMIN_PASSWORD = System.getenv("TELEMEDICINE_ADMIN_PASSWORD");
 
     private volatile boolean running = false;
     private ServerSocket serverSocket;
+    private ServerSocket doctorServerSocket;
 
     private JLabel statusLabel;
     private JLabel clientsLabel;
     private JButton startButton;
     private JButton shutdownButton;
+    private JButton createDoctorButton;
     private JTextArea logArea;
     private Timer refreshTimer;
     /**
@@ -73,11 +77,15 @@ public class ServerGUI extends JFrame {
         startButton = new JButton("Start Server");
         shutdownButton = new JButton("Shutdown Server");
         shutdownButton.setEnabled(false);
+        createDoctorButton = new JButton("Create Doctor");
+        createDoctorButton.setEnabled(false);
 
         startButton.addActionListener(e -> startServer());
         shutdownButton.addActionListener(e -> requestShutdown());
+        createDoctorButton.addActionListener(e -> createDoctor());
 
         buttonPanel.add(startButton);
+        buttonPanel.add(createDoctorButton);
         buttonPanel.add(shutdownButton);
 
         topPanel.add(infoPanel, BorderLayout.WEST);
@@ -194,6 +202,8 @@ public class ServerGUI extends JFrame {
      *    PatientHandler in a separate thread.
      * 6. If the server socket is closed, shows that the server has been turned off or the network error.
      * 7. When the server stops, shows the status as stopped and restores the buttons.
+     * 8. Starts a thread that accepts the connections of the doctors, and enables the Create
+     *    Doctor button while the server is running.
      */
     private void startServer() {
         // 1. Initialize database
@@ -218,11 +228,13 @@ public class ServerGUI extends JFrame {
 
         startButton.setEnabled(false);
         shutdownButton.setEnabled(true);
+        createDoctorButton.setEnabled(true);
         running = true;
 
-        statusLabel.setText("Status: Running on port " + PORT);
+        statusLabel.setText("Status: Running (patients: " + PORT + ", doctors: " + DOCTOR_PORT + ")");
         statusLabel.setForeground(new Color(0, 140, 60));
-
+        // Accept doctors in a background thread
+        new Thread(this::acceptDoctors).start();
         // 3. Accept clients in a background thread
         new Thread(() -> {
             try {
@@ -248,11 +260,13 @@ public class ServerGUI extends JFrame {
                 log("Server error: " + e.getMessage());
             } finally {
                 running = false;
+                closeServerSockets();
                 SwingUtilities.invokeLater(() -> {
                     statusLabel.setText("Status: Stopped");
                     statusLabel.setForeground(new Color(180, 40, 40));
                     startButton.setEnabled(true);
                     shutdownButton.setEnabled(false);
+                    createDoctorButton.setEnabled(false);
                 });
             }
         }).start();
@@ -309,16 +323,126 @@ public class ServerGUI extends JFrame {
 
         log("Closing server safely...");
         running = false;
+        closeServerSockets();
+
+        refreshTimer.stop();
+        System.exit(0);
+    }
+    /**
+     * Accepts the connections of the doctors. It is executed in its own thread, because the
+     * thread that accepts the patients is busy waiting for them. Each doctor is attended in a
+     * separate thread.
+     *
+     * Steps followed by the method:
+     * 1. Creates the server socket of the doctors in the doctor port.
+     * 2. Waits for a doctor to connect.
+     * 3. For each doctor that connects, counts it as an active client and starts a new
+     *    DoctorHandler in a separate thread.
+     * 4. If the server socket is closed, shows that the doctor port has been closed or the
+     *    network error.
+     */
+    private void acceptDoctors() {
+        try {
+            doctorServerSocket = new ServerSocket(DOCTOR_PORT);
+            log("Doctors can connect on port " + DOCTOR_PORT + ".");
+
+            while (running) {
+                Socket doctorSocket = doctorServerSocket.accept();
+                HospitalServer.activeClients.incrementAndGet();
+                log("Doctor connected from " + doctorSocket.getInetAddress());
+
+                DoctorHandler handler = new DoctorHandler(doctorSocket);
+                new Thread(handler).start();
+            }
+
+        } catch (SocketException e) {
+            if (!running) {
+                log("Doctor port has been closed.");
+            } else {
+                log("Doctor network error: " + e.getMessage());
+            }
+        } catch (IOException e) {
+            log("Doctor server error: " + e.getMessage());
+        }
+    }
+    /**
+     * Closes the server socket of the patients and the server socket of the doctors, if they are
+     * open. Closing them makes the threads that are waiting to accept connections end.
+     *
+     * Steps followed by the method:
+     * 1. If the socket of the patients is open, closes it.
+     * 2. If the socket of the doctors is open, closes it.
+     * 3. If any of them fails to close, shows the error in the activity log.
+     */
+    private void closeServerSockets() {
         try {
             if (serverSocket != null && !serverSocket.isClosed()) {
                 serverSocket.close();
             }
+            if (doctorServerSocket != null && !doctorServerSocket.isClosed()) {
+                doctorServerSocket.close();
+            }
         } catch (IOException e) {
             log("Error closing socket: " + e.getMessage());
         }
+    }
+    /**
+     * Lets the administrator create the account of a doctor from the graphical interface. The
+     * doctors do not register themselves, so the administrator has to create them. It asks for
+     * the administrator password and, if it is correct, for the username and the password of the
+     * new doctor, and creates it.
+     *
+     * Steps followed by the method:
+     * 1. Shows a dialog to enter the administrator password and stops if it is cancelled.
+     * 2. Checks the password. If it is incorrect, shows an error and stops.
+     * 3. Shows a dialog with two fields, the username and the password of the new doctor, and
+     *    stops if it is cancelled.
+     * 4. Creates the doctor and shows the result in the activity log and in a message.
+     */
+    private void createDoctor() {
+        JPasswordField adminField = new JPasswordField();
+        int option = JOptionPane.showConfirmDialog(
+                this,
+                adminField,
+                "Enter Admin Password to Create a Doctor",
+                JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.PLAIN_MESSAGE
+        );
 
-        refreshTimer.stop();
-        System.exit(0);
+        if (option != JOptionPane.OK_OPTION) {
+            return;
+        }
+
+        if (!ADMIN_PASSWORD.equals(new String(adminField.getPassword()))) {
+            log("Incorrect admin password. Doctor creation denied.");
+            JOptionPane.showMessageDialog(this, "Incorrect password. Access denied.",
+                    "Access Denied", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+
+        JTextField usernameField = new JTextField();
+        JPasswordField passwordField = new JPasswordField();
+        Object[] fields = {"Doctor username:", usernameField, "Doctor password:", passwordField};
+
+        int doctorOption = JOptionPane.showConfirmDialog(
+                this,
+                fields,
+                "New Doctor",
+                JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.PLAIN_MESSAGE
+        );
+
+        if (doctorOption != JOptionPane.OK_OPTION) {
+            return;
+        }
+
+        String result = HospitalServer.createDoctor(
+                usernameField.getText().trim(),
+                new String(passwordField.getPassword())
+        );
+
+        log(result);
+        JOptionPane.showMessageDialog(this, result, "Create Doctor", JOptionPane.INFORMATION_MESSAGE);
     }
 
     public static void main(String[] args) {

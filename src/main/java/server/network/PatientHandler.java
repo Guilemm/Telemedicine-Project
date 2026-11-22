@@ -31,7 +31,7 @@ public class PatientHandler implements Runnable {
         this.patientSocket = patientSocket;
     }
 
-    @Override
+
     /**
      * Attends one patient connected to the server. It reads the messages sent by the patient
      * until he or she disconnects, and answers each of them according to the protocol.
@@ -53,6 +53,7 @@ public class PatientHandler implements Runnable {
      * 11. If the connection fails or is closed abruptly, writes the error on the console.
      * 12. At the end, if an acquisition was still active, ends it with the status INTERRUPTED.
      */
+    @Override
     public void run() {
         String threadName = Thread.currentThread().getName();
         System.out.println("[" + threadName + "] Patient Hanlder initiated.");

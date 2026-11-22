@@ -6,6 +6,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
 
 // This stores physiological signals ONLY in a file, not in the database
 public class PhysiologicalFileManager {
@@ -96,6 +100,23 @@ public class PhysiologicalFileManager {
 
             fileWriter.write(signalType + "|" + samples + System.lineSeparator());
         }
+    }
+    /**
+     * Reads all the lines of a recorded signal file. It is used to send the signal of a monitoring
+     * session to a doctor. The file is only read, never modified.
+     *
+     * Steps followed by the method:
+     * 1. Converts the name of the file into a path.
+     * 2. Reads all the lines of the file.
+     * 3. Returns the lines in a list.
+     *
+     * @param fileName path of the file to read
+     * @return list with the lines of the file
+     * @throws IOException if the file does not exist or cannot be read
+     */
+    public static List<String> readSignalFile(String fileName) throws IOException {
+
+        return Files.readAllLines(Path.of(fileName));
     }
 
 }
