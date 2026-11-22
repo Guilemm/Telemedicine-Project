@@ -57,7 +57,19 @@ public class PatientGUI extends JFrame {
 
     // Log console
     private JTextArea logArea;
-
+    /**
+     * Creates the graphical interface of the patient client. It configures the window, builds
+     * the authentication screen, the patient menu screen and the log panel, and shows the
+     * authentication screen.
+     *
+     * Steps followed by the constructor:
+     * 1. Sets the title, the size and the position of the window.
+     * 2. Sets that the window is not closed automatically, so the client can disconnect first.
+     * 3. Builds the authentication screen and the patient menu screen.
+     * 4. Adds the screens and the log panel to the window.
+     * 5. Adds a listener that disconnects safely when the window is closed.
+     * 6. Shows the authentication screen.
+     */
     public PatientGUI() {
         setTitle("Telemedicine System - Patient Client");
         setSize(680, 740);
@@ -82,7 +94,20 @@ public class PatientGUI extends JFrame {
 
         cardLayout.show(mainPanel, "AUTH");
     }
-
+    /**
+     * Builds the authentication screen of the patient client. It contains the fields to enter
+     * the server IP and port, the username and the password, and the buttons to log in and
+     * to register.
+     *
+     * Steps followed by the method:
+     * 1. Creates the panel with a grid layout.
+     * 2. Adds the title of the application.
+     * 3. Adds the fields for the server IP, the server port, the username and the password.
+     * 4. Adds the Login and Register buttons.
+     * 5. Links the buttons to the authentication handler.
+     *
+     * @return the panel with the authentication screen
+     */
     private JPanel buildAuthPanel() {
         JPanel panel = new JPanel(new GridBagLayout());
         panel.setBorder(new EmptyBorder(20, 30, 20, 30));
@@ -146,7 +171,22 @@ public class PatientGUI extends JFrame {
 
         return panel;
     }
-
+    /**
+     * Builds the main screen of the patient, shown after logging in. It contains a header with
+     * the welcome message and the disconnect button, the section to send the symptoms and the
+     * section to acquire and send the physiological signals with their live graphs.
+     *
+     * Steps followed by the method:
+     * 1. Creates the container panel.
+     * 2. Builds the header with the welcome message and the Disconnect button.
+     * 3. Builds the symptoms section with the four checkboxes and the Send Symptoms button.
+     * 4. Builds the signals section with the port field, the Start and Stop Acquisition buttons,
+     *    the status label and the ECG and EMG graphs.
+     * 5. Links each button to its handler.
+     * 6. Adds both sections to the container and returns it.
+     *
+     * @return the panel with the main screen of the patient
+     */
     private JPanel buildPatientMenuPanel() {
         JPanel container = new JPanel(new BorderLayout(10, 10));
         container.setBorder(new EmptyBorder(12, 18, 8, 18));
@@ -225,7 +265,19 @@ public class PatientGUI extends JFrame {
         container.add(centerPanel, BorderLayout.CENTER);
         return container;
     }
-
+    /**
+     * Builds the activity log panel shown at the bottom of the window. It contains a text area,
+     * that cannot be edited by the user, where the messages of the application are shown, with
+     * a scroll bar.
+     *
+     * Steps followed by the method:
+     * 1. Creates the panel with the title "Activity Log".
+     * 2. Creates the text area and makes it read-only.
+     * 3. Adds the text area to a scroll pane.
+     * 4. Adds the scroll pane to the panel and returns it.
+     *
+     * @return the panel with the activity log
+     */
     private JPanel buildLogPanel() {
         JPanel panel = new JPanel(new BorderLayout());
         panel.setBorder(BorderFactory.createTitledBorder("Activity Log"));
@@ -238,14 +290,32 @@ public class PatientGUI extends JFrame {
         panel.add(scrollPane, BorderLayout.CENTER);
         return panel;
     }
-
+    /**
+     * Adds a message to the activity log of the window and scrolls to the last message.
+     * The update is done in the Swing event thread, so it can be called safely from any thread.
+     *
+     * @param message message to show in the activity log
+     */
     private void log(String message) {
         SwingUtilities.invokeLater(() -> {
             logArea.append(message + "\n");
             logArea.setCaretPosition(logArea.getDocument().getLength());
         });
     }
-
+    /**
+     * Makes sure that the client is connected to the server. If it is not connected, it reads the
+     * IP and the port from the fields of the window, connects to the server and writes a message
+     * in the activity log. If it is already connected, it does nothing.
+     *
+     * Steps followed by the method:
+     * 1. Checks if the client is already connected.
+     * 2. Reads the IP and the port from the fields of the window.
+     * 3. Checks that the port is a valid number.
+     * 4. Connects to the server.
+     * 5. Marks the client as connected and writes a message in the log.
+     *
+     * @throws PatientClientException if the port is not a valid number or the connection to the server fails
+     */
     private void ensureConnected() throws PatientClientException {
         if (!connected) {
             String ip = ipField.getText().trim();
@@ -260,7 +330,25 @@ public class PatientGUI extends JFrame {
             log("Connected to server at " + ip + ":" + port);
         }
     }
-
+    /**
+     * Handles the Login and Register buttons. It validates the credentials, connects to the
+     * server and registers (if requested) and logs in the user. If the login is successful, it
+     * shows the patient menu. The communication with the server is done in a separate thread
+     * so the window does not freeze.
+     *
+     * Steps followed by the method:
+     * 1. Reads the username and the password from the fields of the window.
+     * 2. Validates the credentials and shows a warning if they are not valid.
+     * 3. Disables the authentication buttons.
+     * 4. In a separate thread, connects to the server if it is not connected yet.
+     * 5. If it is a registration, registers the user and stops if the registration fails.
+     * 6. Logs in the user. If it succeeds, shows the patient menu; if not, shows an error message.
+     * 7. If there is a communication error, writes it in the log, marks the client as not
+     *    connected and shows an error message.
+     * 8. Enables the authentication buttons again.
+     *
+     * @param isRegister true if the user wants to register (and then log in), false to only log in
+     */
     private void handleAuth(boolean isRegister) {
         String username = usernameField.getText();
         String password = new String(passwordField.getPassword());
@@ -344,7 +432,24 @@ public class PatientGUI extends JFrame {
             }
         }).start();
     }
-
+    /**
+     * Handles the Start Acquisition button. It tells the server that the transmission of signals
+     * starts and then launches a thread that acquires blocks of samples from the BITalino, sends
+     * them to the server and shows them in the live graphs, until the acquisition is stopped.
+     *
+     * Steps followed by the method:
+     * 1. Reads the port of the BITalino from the field of the window.
+     * 2. Disables the buttons, sets the status to starting and clears the graphs.
+     * 3. In a separate thread, tells the server that the signals transmission starts.
+     * 4. If the server does not answer SIGNAL_START_OK, enables the buttons again and stops.
+     * 5. Marks the acquisition as started and enables the Stop Acquisition button.
+     * 6. In another thread, connects to the BITalino and, while the acquisition is active,
+     *    reads blocks of 500 samples, sends them to the server and updates the ECG and EMG graphs.
+     * 7. If there is an error in the acquisition, it marks it and writes it in the log. In any
+     *    case, it stops the BITalino at the end.
+     * 8. If there is an error communicating with the server at the beginning, writes it in the
+     *    log and enables the buttons again.
+     */
     private void handleStartSignals() {
         String bitalinoPort = bitalinoPortField.getText().trim();
 
@@ -421,7 +526,21 @@ public class PatientGUI extends JFrame {
             }
         }).start();
     }
-
+    /**
+     * Handles the Stop Acquisition button. It stops the acquisition of signals, waits for the
+     * acquisition thread to finish and tells the server that the transmission has ended, or that
+     * it has ended with an error if the acquisition failed. The communication with the server is
+     * done in a separate thread so the window does not freeze.
+     *
+     * Steps followed by the method:
+     * 1. Disables the Stop Acquisition button and sets the status to stopping.
+     * 2. Marks the acquisition as stopped, so the acquisition thread leaves its loop.
+     * 3. In a separate thread, waits for the acquisition thread to finish.
+     * 4. Tells the server that the transmission has ended, or ended with an error if the
+     *    acquisition failed, and writes the answer in the log.
+     * 5. If there is an error, writes it in the log.
+     * 6. Sets the status to idle and enables the buttons again.
+     */
     private void handleStopSignals() {
         stopSignalsButton.setEnabled(false);
         signalStatusLabel.setText("Status: Stopping...");
@@ -453,7 +572,18 @@ public class PatientGUI extends JFrame {
             }
         }).start();
     }
-
+    /**
+     * Handles the Disconnect button. It disconnects the client from the server, clears the data
+     * of the window and shows the authentication screen again. The disconnection is done in a
+     * separate thread so the window does not freeze.
+     *
+     * Steps followed by the method:
+     * 1. In a separate thread, disconnects from the server if the client is connected.
+     * 2. If there is an error disconnecting, writes it in the log.
+     * 3. Marks the client as not connected, removes the current user and writes a message in the log.
+     * 4. Clears the username and password fields, the symptom checkboxes, the status label and the graphs.
+     * 5. Shows the authentication screen.
+     */
     private void handleDisconnect() {
         new Thread(() -> {
             try {
@@ -481,7 +611,16 @@ public class PatientGUI extends JFrame {
             }
         }).start();
     }
-
+    /**
+     * Handles the closing of the window. If the acquisition of signals is active, it shows a
+     * warning and does not close. Otherwise, it disconnects from the server, if the client is
+     * connected, and ends the application.
+     *
+     * Steps followed by the method:
+     * 1. Checks if the acquisition is active and, if so, shows a warning and stops.
+     * 2. In a separate thread, disconnects from the server if the client is connected.
+     * 3. Ends the application, even if the disconnection fails.
+     */
     private void handleExit() {
         if (acquiring.get()) {
             JOptionPane.showMessageDialog(this, "Please stop signal acquisition before closing.",
@@ -499,7 +638,11 @@ public class PatientGUI extends JFrame {
             }
         }).start();
     }
-
+    /**
+     * Enables or disables the Login and Register buttons.
+     *
+     * @param enabled true to enable the buttons, false to disable them
+     */
     private void setAuthButtonsEnabled(boolean enabled) {
         loginButton.setEnabled(enabled);
         registerButton.setEnabled(enabled);

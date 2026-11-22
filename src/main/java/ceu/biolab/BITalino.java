@@ -188,7 +188,12 @@ public class BITalino {
             throw new BITalinoException(BITalinoErrorTypes.BT_DEVICE_NOT_CONNECTED);
         }
     }
-
+    /**
+     * Closes the connection with the BITalino device. It closes the output and input streams
+     * and the serial port, and sets them to null so they can no longer be used.
+     *
+     * @throws BITalinoException (BT_DEVICE_NOT_CONNECTED) if something fails while closing
+     */
     public void close() throws BITalinoException {
         try {
             if (oStream != null) {
@@ -213,7 +218,13 @@ public class BITalino {
             throw new BITalinoException(BITalinoErrorTypes.BT_DEVICE_NOT_CONNECTED);
         }
     }
-
+    /**
+     * Sends one byte (a command) to the BITalino device. It flushes the output stream
+     * and waits 1 second (1000ms)to give the device time to process the command.
+     *
+     * @param data command (one byte) to send to the device
+     * @throws BITalinoException (LOST_COMMUNICATION) if the port is not open or the writing fails
+     */
     public void write(int data) throws BITalinoException {
         try {
             if (oStream == null) throw new IOException("port not open");
@@ -227,7 +238,14 @@ public class BITalino {
             throw new BITalinoException(BITalinoErrorTypes.LOST_COMMUNICATION);
         }
     }
-
+    /**
+     * Sets the low battery threshold of the BITalino device. The value is shifted two
+     * bits to the left (<< 2)so it fits in the command and then it is sent to the device.
+     *
+     * @param value battery threshold, from 0 to 63
+     * @throws BITalinoException (THRESHOLD_NOT_VALID) if the value is outside the range 0-63,
+     *                           or (LOST_COMMUNICATION) if the command cannot be sent
+     */
     public void battery(int value) throws BITalinoException {
         int Mode;
         if (value >= 0 && value <= 63) {
@@ -237,7 +255,15 @@ public class BITalino {
             throw new BITalinoException(BITalinoErrorTypes.THRESHOLD_NOT_VALID);
         }
     }
-
+    /**
+     * Sets the state of the 4 digital outputs of the BITalino device. Each value is placed
+     * in its position of the command and then the command is sent to the device.
+     *
+     * @param digitalArray array of 4 values (0 or 1), one for each digital output
+     * @throws BITalinoException (DIGITAL_CHANNELS_NOT_VALID) if the array does not have 4 elements
+     *                           or any value is not 0 or 1, or (LOST_COMMUNICATION) if the command
+     *                           cannot be sent
+     */
     public void trigger(int[] digitalArray) throws BITalinoException {
         if (digitalArray.length != 4) {
             throw new BITalinoException(BITalinoErrorTypes.DIGITAL_CHANNELS_NOT_VALID);
@@ -253,7 +279,15 @@ public class BITalino {
             this.write(data);
         }
     }
-
+    /**
+     * We can use this method to check if the connection is working and to know its firmware
+     * Asks the BITalino device for its firmware version. It sends the version command and
+     * reads the answer character by character until the end of the line.
+     *
+     * @return the version of the device as text (without the line break)
+     * @throws BITalinoException (LOST_COMMUNICATION) if the command cannot be sent or the answer cannot be read
+     * @throws IOException       if there is an input/output error
+     */
     public String version() throws BITalinoException, IOException {
         try {
             this.write(7);
@@ -275,7 +309,25 @@ public class BITalino {
             throw new BITalinoException(BITalinoErrorTypes.LOST_COMMUNICATION);
         }
     }
-
+    /**
+     * Decodes the bytes received from the BITalino device into a frame.
+     * Steps followed by the method:
+     *   Reads the CRC sent by the device from the last byte of the buffer.
+     *   Calculates the CRC of the whole buffer, bit by bit, to detect transmission errors.
+     *   Compares both CRCs. If they are different, it returns a frame with the sequence
+     *       number set to -1.
+     *   If they match, it creates a new {@link Frame} and extracts the sequence number
+     *       and the 4 digital inputs.
+     *   Extracts the value of each analog channel that was started, according to the
+     *       number of channels, and stores it in the frame.
+     *   Returns the frame.
+     *
+     *
+     * @param buffer bytes of one frame received from the device
+     * @return array with a single {@link Frame}; its sequence number is -1 if the CRC check fails
+     * @throws IOException       if there is an input/output error
+     * @throws BITalinoException (INCORRECT_DECODE) if the buffer cannot be decoded
+     */
     private Frame[] decode(byte[] buffer) throws IOException, BITalinoException {
         try {
             Frame[] frames = new Frame[1];
@@ -327,7 +379,22 @@ public class BITalino {
             throw new BITalinoException(BITalinoErrorTypes.INCORRECT_DECODE);
         }
     }
-
+    /**
+     * Reads the requested number of samples from the BITalino device.
+     *
+     * Steps followed by the method:
+     * 1. Creates the array of frames and a buffer with the size of one frame.
+     * 2. For each sample, reads from the device until the buffer is full.
+     * 3. Decodes the buffer with {@link #decode(byte[])}.
+     * 4. If the CRC is wrong (sequence number -1), it reads one more byte, shifts the buffer
+     *    and decodes again, until it finds a valid frame.
+     * 5. Stores the valid frame in the array.
+     * 6. Returns the array when all the samples have been read.
+     *
+     * @param nSamples number of samples (frames) to read
+     * @return array with the {@link Frame} read, one for each sample
+     * @throws BITalinoException (LOST_COMMUNICATION) if the end of the stream is reached or the reading fails
+     */
     public Frame[] read(int nSamples) throws BITalinoException {
         try {
             Frame[] frames = new Frame[nSamples];

@@ -22,7 +22,26 @@ public class HospitalServer {
     private static volatile boolean running = true;
 
     private static ServerSocket serverSocket;
-
+    /**
+     * Main method of the hospital server. It initializes the database, starts a thread that lets
+     * the administrator shut down the server from the console, and accepts the connections of the
+     * patients, attending each of them in a separate thread.
+     *
+     * Steps followed by the method:
+     * 1. Sets the port of the server.
+     * 2. Creates the tables of the database. If it fails, the server does not start.
+     * 3. Checks that the administrator password is configured. If not, the server does not start.
+     * 4. Starts the administrator thread, which waits for the command "shutdown" in the console.
+     * 5. When the command is entered, asks for the administrator password and, if patients are
+     *    connected, asks for confirmation before closing the server.
+     * 6. Creates the server socket and waits for patients to connect.
+     * 7. For each patient that connects, counts it as an active client and starts a new
+     *    PatientHandler in a separate thread.
+     * 8. If the server socket is closed, it shows that the server has been turned off. Other
+     *    network errors are shown on the console.
+     *
+     * @param args command line arguments (not used)
+     */
     public static void main(String[] args) {
 
         int port = 8080;

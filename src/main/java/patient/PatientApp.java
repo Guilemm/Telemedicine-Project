@@ -11,7 +11,24 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 //Este es el main del patient
 public class PatientApp {
-
+    /**
+     * Main method of the patient application. It connects to the hospital server and shows a
+     * console menu to register, log in, send symptoms and send the signals acquired with the
+     * BITalino device.
+     *
+     * Steps followed by the method:
+     * 1. Creates the scanner and the patient client, and connects to the server.
+     * 2. Shows the authentication menu (register, login or exit) while there is no user logged in.
+     * 3. Once the user is logged in, shows the patient menu (send symptoms, send signals or disconnect).
+     * 4. To send symptoms, asks the patient about each symptom and sends them to the server.
+     * 5. To send signals, tells the server that the transmission starts. Then a separate thread
+     *    acquires blocks of 500 samples from the BITalino and sends them, until the patient presses ENTER.
+     * 6. When the acquisition ends, tells the server that the transmission has finished, or that
+     *    it has finished with an error if the acquisition failed.
+     * 7. When the application ends, disconnects from the server and closes the scanner.
+     *
+     * @param args command line arguments (not used)
+     */
     public static void main(String[] args) {
 
         //System.out.println("Character encoding: " + java.nio.charset.Charset.defaultCharset()); This was used to confirm it is using UTF-8 fo the character encoding
@@ -243,7 +260,19 @@ public class PatientApp {
 
         System.out.println("Application closed");
     }
-
+    /**
+     * Asks a yes/no question on the console and keeps asking until the user answers y or n.
+     *
+     * Steps followed by the method:
+     * 1. Prints the question.
+     * 2. Reads the answer of the user.
+     * 3. Returns true if the answer is y and false if the answer is n (upper or lower case).
+     * 4. If the answer is not valid, prints a message and asks again.
+     *
+     * @param scanner  scanner used to read the answer of the user
+     * @param question question to show to the user
+     * @return true if the user answers y, false if the user answers n
+     */
     private static boolean askYesNo(Scanner scanner, String question) {
 
         while (true) {
@@ -261,6 +290,21 @@ public class PatientApp {
             System.out.println("Please enter y or n.");
         }
     }
+    /**
+     * Checks that the username and the password are valid before sending them to the server.
+     * Neither can be empty and they cannot contain the character "|", because it is the
+     * separator used in the protocol messages.
+     *
+     * Steps followed by the method:
+     * 1. Checks that the username is not empty.
+     * 2. Checks that the password is not empty.
+     * 3. Checks that neither of them contains the character "|".
+     * 4. Returns null if everything is correct.
+     *
+     * @param username username to check
+     * @param password password to check
+     * @return an error message if the credentials are not valid, or null if they are valid
+     */
     static String validateCredentials(String username,String password) {
         if (username.trim().isEmpty()) {
             return "Username cannot be empty";

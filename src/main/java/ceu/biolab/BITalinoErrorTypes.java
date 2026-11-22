@@ -33,7 +33,14 @@ public enum BITalinoErrorTypes {
     {
         return name;
     }
-
+    /**
+     * Returns the error type that corresponds to the given numeric code. It goes through all the
+     * error types and returns the one whose value is equal to the code. If none matches, it
+     * returns UNDEFINED.
+     *
+     * @param val numeric code of the error
+     * @return the {@link BITalinoErrorTypes} with that code, or UNDEFINED if the code does not exist
+     */
     public static final BITalinoErrorTypes getType(int val)
     {
         for (BITalinoErrorTypes t : BITalinoErrorTypes.values())
@@ -43,7 +50,14 @@ public enum BITalinoErrorTypes {
         }
         return UNDEFINED;
     }
-
+    /**
+     * Returns the error type that corresponds to the given name. It goes through all the
+     * error types and returns the one whose name is equal to the given text. If none matches,
+     * it returns UNDEFINED.
+     *
+     * @param val name of the error
+     * @return the {@link BITalinoErrorTypes} with that name, or UNDEFINED if the name does not exist
+     */
     public static final BITalinoErrorTypes getType(String val)
     {
         for (BITalinoErrorTypes t : BITalinoErrorTypes.values())

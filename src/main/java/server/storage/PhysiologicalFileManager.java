@@ -9,7 +9,23 @@ import java.time.format.DateTimeFormatter;
 
 // This stores physiological signals ONLY in a file, not in the database
 public class PhysiologicalFileManager {
-
+    /**
+     * Creates the text file where the signals of an acquisition are saved and writes its header.
+     * The name of the file is built with the username, the session and the current date and
+     * time, so each acquisition has its own file.
+     *
+     * Steps followed by the method:
+     * 1. Gets the current date and time with milliseconds.
+     * 2. Builds the name of the file with the username, the session ID and the date and time.
+     * 3. Creates the file and writes the header: the patient, the session ID, the start time and
+     *    the title of the sensor data.
+     * 4. Returns the name of the file.
+     *
+     * @param patientUsername username of the patient who is acquiring the signals
+     * @param sessionId       identifier of the session of the patient
+     * @return the name of the file created for the acquisition
+     * @throws IOException if the file cannot be created or written
+     */
 
     public static String startSignalRecording(String patientUsername, int sessionId) throws IOException {
 
@@ -28,7 +44,21 @@ public class PhysiologicalFileManager {
 
         return fileName;
     }
-
+    /**
+     * Ends the recording file of an acquisition by writing the end time and the final status at
+     * the end of the file. If the file already has an end time, it is not modified, so the method
+     * can be called more than once for the same file.
+     *
+     * Steps followed by the method:
+     * 1. Reads the content of the file.
+     * 2. Checks if the file already has an end time and, if so, finishes without writing.
+     * 3. Opens the file to append at the end.
+     * 4. Writes the end time and the status of the acquisition.
+     *
+     * @param fileName name of the recording file
+     * @param status   final status of the acquisition (for example COMPLETED or INTERRUPTED)
+     * @throws IOException if the file cannot be read or written
+     */
     public static void endSignalRecording(String fileName, String status) throws IOException {
 
         // Read the file to check if the recording was already finished
@@ -46,7 +76,19 @@ public class PhysiologicalFileManager {
         }
 
     }
-
+    /**
+     * Appends a block of samples of a signal at the end of the recording file. Each block is
+     * written in a new line with the format signalType|samples, without deleting the previous data.
+     *
+     * Steps followed by the method:
+     * 1. Opens the file to append at the end.
+     * 2. Writes a line with the type of signal and its samples.
+     *
+     * @param fileName   name of the recording file
+     * @param signalType type of the signal (ECG or EMG)
+     * @param samples    samples of the signal, separated by commas
+     * @throws IOException if the file cannot be written
+     */
     public static void appendSignalData(String fileName, String signalType, String samples) throws IOException {
 
         // Append new samples without deleting previous data

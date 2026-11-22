@@ -32,7 +32,21 @@ public class ServerGUI extends JFrame {
     private JButton shutdownButton;
     private JTextArea logArea;
     private Timer refreshTimer;
-
+    /**
+     * Creates the graphical interface of the hospital server. It configures the window, builds
+     * the panel with the status of the server, the number of active patients and the buttons to
+     * start and shut down the server, and the panel with the activity log. It also starts a
+     * timer that updates the number of active patients, and redirects the console output to the log.
+     *
+     * Steps followed by the constructor:
+     * 1. Sets the title, the size and the position of the window, and that it is not closed automatically.
+     * 2. Builds the top panel with the status, the active patients counter and the Start and
+     *    Shutdown buttons.
+     * 3. Builds the central panel with the activity log.
+     * 4. Starts a timer that updates the number of active patients every 500 milliseconds.
+     * 5. Adds a listener that shuts down the server safely when the window is closed.
+     * 6. Redirects System.out and System.err to the activity log of the window.
+     */
     public ServerGUI() {
         setTitle("Telemedicine System - Hospital Server");
         setSize(580, 440);
@@ -103,14 +117,28 @@ public class ServerGUI extends JFrame {
         // Capture System.out and System.err from PatientHandler into the GUI log
         redirectSystemStreams();
     }
-
+    /**
+     * Adds a message to the activity log of the window and scrolls to the last message.
+     * The update is done in the Swing event thread, so it can be called safely from any thread.
+     *
+     * @param message message to show in the activity log
+     */
     private void log(String message) {
         SwingUtilities.invokeLater(() -> {
             logArea.append(message + "\n");
             logArea.setCaretPosition(logArea.getDocument().getLength());
         });
     }
-
+    /**
+     * Redirects the standard output and the standard error of the application to the activity
+     * log of the window, so the messages written with System.out and System.err, for example
+     * by the PatientHandler, are shown in the graphical interface.
+     *
+     * Steps followed by the method:
+     * 1. Saves the original standard output and standard error.
+     * 2. Replaces the standard output with a stream that writes in the activity log.
+     * 3. Replaces the standard error with a stream that writes in the activity log.
+     */
     private void redirectSystemStreams() {
         PrintStream originalOut = System.out;
         PrintStream originalErr = System.err;
@@ -118,7 +146,21 @@ public class ServerGUI extends JFrame {
         System.setOut(new PrintStream(createGuiOutputStream(originalOut), true, StandardCharsets.UTF_8));
         System.setErr(new PrintStream(createGuiOutputStream(originalErr), true, StandardCharsets.UTF_8));
     }
-
+    /**
+     * Creates an output stream that sends the text written in the console to the activity log
+     * of the window. Each byte is also written in the original stream, so the console keeps
+     * working. The bytes are stored in a buffer until the end of the line, and then the complete
+     * line is shown in the log.
+     *
+     * Steps followed by the stream when a byte is written:
+     * 1. Writes the byte in the original stream.
+     * 2. If the byte is the end of a line, converts the buffer into text, empties it and shows
+     *    the line in the activity log.
+     * 3. Otherwise, stores the byte in the buffer, ignoring the carriage return.
+     *
+     * @param original original stream of the console where the bytes are also written
+     * @return the output stream that sends the lines to the activity log
+     */
     private OutputStream createGuiOutputStream(PrintStream original) {
         return new OutputStream() {
             private final ByteArrayOutputStream buffer = new ByteArrayOutputStream();
@@ -136,7 +178,23 @@ public class ServerGUI extends JFrame {
             }
         };
     }
-
+    /**
+     * Starts the hospital server from the graphical interface. It initializes the database,
+     * checks that the administrator password is configured, updates the window and starts a
+     * thread that accepts the connections of the patients, attending each of them in a
+     * separate thread.
+     *
+     * Steps followed by the method:
+     * 1. Creates the tables of the database. If it fails, shows an error and the server does not start.
+     * 2. Checks that the administrator password is configured. If not, shows an error and the
+     *    server does not start.
+     * 3. Disables the Start button, enables the Shutdown button and shows the status as running.
+     * 4. In a separate thread, creates the server socket and waits for patients to connect.
+     * 5. For each patient that connects, counts it as an active client and starts a new
+     *    PatientHandler in a separate thread.
+     * 6. If the server socket is closed, shows that the server has been turned off or the network error.
+     * 7. When the server stops, shows the status as stopped and restores the buttons.
+     */
     private void startServer() {
         // 1. Initialize database
         try {
@@ -199,7 +257,19 @@ public class ServerGUI extends JFrame {
             }
         }).start();
     }
-
+    /**
+     * Handles the shutdown of the server from the graphical interface. It asks for the
+     * administrator password and, if it is correct, closes the server socket and ends the
+     * application. If there are connected patients, it asks for confirmation first.
+     *
+     * Steps followed by the method:
+     * 1. Shows a dialog to enter the administrator password and stops if it is cancelled.
+     * 2. Checks the password. If it is incorrect, shows an error and stops.
+     * 3. If there are connected patients, shows a warning and asks for confirmation. If the
+     *    administrator does not confirm, stops.
+     * 4. Marks the server as not running and closes the server socket.
+     * 5. Stops the timer that refreshes the active patients and ends the application.
+     */
     private void requestShutdown() {
         JPasswordField passwordField = new JPasswordField();
         int option = JOptionPane.showConfirmDialog(

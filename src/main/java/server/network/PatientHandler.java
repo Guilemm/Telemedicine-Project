@@ -32,6 +32,27 @@ public class PatientHandler implements Runnable {
     }
 
     @Override
+    /**
+     * Attends one patient connected to the server. It reads the messages sent by the patient
+     * until he or she disconnects, and answers each of them according to the protocol.
+     *
+     * Steps followed by the method:
+     * 1. Opens the reader and the writer of the socket of the patient.
+     * 2. Reads the messages one by one until the patient disconnects.
+     * 3. REGISTER: registers the patient in the database and answers REGISTER_OK or REGISTER_ERROR.
+     * 4. LOGIN: validates the credentials, creates a session and answers LOGIN_OK or LOGIN_ERROR.
+     * 5. DISCONNECT: ends the loop.
+     * 6. SYMPTOMS: checks the message and the user, saves the symptoms and answers SYMPTOMS_OK or SYMPTOMS_ERROR.
+     * 7. SIGNAL_START: creates the recording file and the acquisition in the database and
+     *    answers SIGNAL_START_OK or SIGNAL_START_ERROR.
+     * 8. SIGNAL_DATA: checks that the samples are numbers and saves them in the recording file.
+     *    It does not send an answer.
+     * 9. SIGNAL_END and SIGNAL_END_ERROR: ends the recording file and the acquisition with the
+     *    status COMPLETED or INTERRUPTED and answers SIGNAL_END_OK or SIGNAL_END_ERROR.
+     * 10. Any other message: answers ERROR_UNKNOWN_COMMAND.
+     * 11. If the connection fails or is closed abruptly, writes the error on the console.
+     * 12. At the end, if an acquisition was still active, ends it with the status INTERRUPTED.
+     */
     public void run() {
         String threadName = Thread.currentThread().getName();
         System.out.println("[" + threadName + "] Patient Hanlder initiated.");
@@ -352,6 +373,23 @@ public class PatientHandler implements Runnable {
                     + HospitalServer.activeClients.get());
         }
     }
+    /**
+     * Reads the value of a symptom from a field of a protocol message. The field must have
+     * the format name=value, where the name is the expected one and the value is true or false.
+     *
+     * Steps followed by the method:
+     * 1. Splits the field in the name and the value using the character "=".
+     * 2. Checks that the field has exactly two parts.
+     * 3. Checks that the name is the expected one.
+     * 4. Checks that the value is true or false.
+     * 5. Returns the value as a boolean.
+     *
+     * @param field        field of the message, with the format name=value
+     * @param expectedName name that the field must have
+     * @return the boolean value of the field
+     * @throws IllegalArgumentException if the format of the field is not valid, the name is not
+     *                                  the expected one or the value is not true or false
+     */
     private boolean parseBooleanField(String field, String expectedName) {
 
         String[] parts = field.split("=", -1);
