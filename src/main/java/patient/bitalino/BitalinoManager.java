@@ -96,8 +96,8 @@ public class BitalinoManager {
         Frame[] frames = readSamples(blockSize);
 
         // Separate ECG and EMG
-        double[] ecg = getChannelData(frames, 0); //Suponiendo que ECG por A1 y EMG por A2
-        double[] emg = getChannelData(frames, 1);
+        double[] ecg = getChannelData(frames, 1); // ECG por A2 y EMG por A1
+        double[] emg = getChannelData(frames, 0);
 
         return new double[][]{ecg, emg};
     }
