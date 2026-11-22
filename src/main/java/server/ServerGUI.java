@@ -67,7 +67,7 @@ public class ServerGUI extends JFrame {
         statusLabel.setFont(new Font("SansSerif", Font.BOLD, 15));
         statusLabel.setForeground(new Color(180, 40, 40));
 
-        clientsLabel = new JLabel("Active Patients: 0");
+        clientsLabel = new JLabel("Active Connections: 0");
         clientsLabel.setFont(new Font("SansSerif", Font.PLAIN, 14));
 
         infoPanel.add(statusLabel);
@@ -105,7 +105,7 @@ public class ServerGUI extends JFrame {
 
         // Refresh active patients counter every 500 ms
         refreshTimer = new Timer(500, e ->
-                clientsLabel.setText("Active Patients: " + HospitalServer.activeClients.get())
+                clientsLabel.setText("Active Connections: " + HospitalServer.activeClients.get())
         );
         refreshTimer.start();
 
