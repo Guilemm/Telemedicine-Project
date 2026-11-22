@@ -25,6 +25,9 @@ public class PatientGUI extends JFrame {
     private final AtomicBoolean acquisitionError = new AtomicBoolean(false);
     private Thread acquisitionThread;
 
+    // Prevents multiple connection loss notifications
+    private final AtomicBoolean connectionLostHandled = new AtomicBoolean(false);
+
     // Navigation layout
     private final CardLayout cardLayout = new CardLayout();
     private final JPanel mainPanel = new JPanel(cardLayout);
@@ -331,23 +334,29 @@ public class PatientGUI extends JFrame {
         }
     }
     /**
-     * Handles the Login and Register buttons. It validates the credentials, connects to the
-     * server and registers (if requested) and logs in the user. If the login is successful, it
-     * shows the patient menu. The communication with the server is done in a separate thread
-     * so the window does not freeze.
+     * Handles patient registration and login through the authentication screen.
+     * It validates the credentials, establishes a connection if necessary and
+     * authenticates the patient. Communication is performed in a background
+     * thread to prevent the graphical interface from freezing.
+     *
+     * This method also supports manual reconnection after a connection loss.
+     * Once a new connection is established, the connection loss notification
+     * flag is reset so future interruptions can be handled.
      *
      * Steps followed by the method:
-     * 1. Reads the username and the password from the fields of the window.
-     * 2. Validates the credentials and shows a warning if they are not valid.
-     * 3. Disables the authentication buttons.
-     * 4. In a separate thread, connects to the server if it is not connected yet.
-     * 5. If it is a registration, registers the user and stops if the registration fails.
-     * 6. Logs in the user. If it succeeds, shows the patient menu; if not, shows an error message.
-     * 7. If there is a communication error, writes it in the log, marks the client as not
-     *    connected and shows an error message.
-     * 8. Enables the authentication buttons again.
+     * 1. Reads the username and password from the authentication fields.
+     * 2. Validates the credentials and displays a warning if they are invalid.
+     * 3. Temporarily disables the Login and Register buttons.
+     * 4. Starts a background thread and connects to the server if necessary.
+     * 5. Resets the connection loss notification flag after connecting.
+     * 6. Registers the patient if registration was requested.
+     * 7. Attempts to log in using the provided credentials.
+     * 8. Displays the patient menu if authentication succeeds.
+     * 9. Shows an error message if registration or login fails.
+     * 10. If a PatientClientException occurs, calls handleConnectionLost().
+     * 11. Re-enables the authentication buttons when the operation finishes.
      *
-     * @param isRegister true if the user wants to register (and then log in), false to only log in
+     * @param isRegister true to register and then log in, false to only log in
      */
     private void handleAuth(boolean isRegister) {
         String username = usernameField.getText();
@@ -364,6 +373,7 @@ public class PatientGUI extends JFrame {
         new Thread(() -> {
             try {
                 ensureConnected();
+                connectionLostHandled.set(false);
 
                 if (isRegister) {
                     boolean registered = client.register(username, password);
@@ -391,15 +401,34 @@ public class PatientGUI extends JFrame {
                 }
 
             } catch (PatientClientException ex) {
-                log("Error: " + ex.getMessage());
-                connected = false;
-                SwingUtilities.invokeLater(() ->
-                        JOptionPane.showMessageDialog(this, ex.getMessage(), "Connection Error", JOptionPane.ERROR_MESSAGE));
+                log("Connection error: " + ex.getMessage());
+                handleConnectionLost();
+
             } finally {
                 SwingUtilities.invokeLater(() -> setAuthButtonsEnabled(true));
             }
         }).start();
     }
+
+
+    /**
+     * Handles the submission of the patient's daily symptoms to the hospital server.
+     * It collects the selected symptoms and sends them through PatientClient
+     * using a background thread to keep the graphical interface responsive.
+     *
+     * If a communication exception occurs, the connection loss handler is called
+     * to notify the patient and return to the authentication screen.
+     *
+     * Steps followed by the method:
+     * 1. Reads the four symptom checkboxes.
+     * 2. Creates a Symptoms object containing the selected values.
+     * 3. Temporarily disables the Send Symptoms button.
+     * 4. Starts a background thread to send the symptoms to the server.
+     * 5. Displays a confirmation if the symptoms are stored successfully.
+     * 6. Displays an error message if the server rejects the operation.
+     * 7. If a PatientClientException occurs, calls handleConnectionLost().
+     * 8. Re-enables the Send Symptoms button when the operation finishes.
+     */
 
     private void handleSendSymptoms() {
         Symptoms symptoms = new Symptoms(
@@ -425,30 +454,37 @@ public class PatientGUI extends JFrame {
                 }
             } catch (PatientClientException ex) {
                 log("Error sending symptoms: " + ex.getMessage());
-                SwingUtilities.invokeLater(() ->
-                        JOptionPane.showMessageDialog(this, ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE));
+                handleConnectionLost();
+
             } finally {
                 SwingUtilities.invokeLater(() -> sendSymptomsButton.setEnabled(true));
             }
         }).start();
     }
+
     /**
-     * Handles the Start Acquisition button. It tells the server that the transmission of signals
-     * starts and then launches a thread that acquires blocks of samples from the BITalino, sends
-     * them to the server and shows them in the live graphs, until the acquisition is stopped.
+     * Handles the start of physiological signal acquisition using the BITalino device.
+     * It first notifies the hospital server that a new acquisition is starting.
+     * If the server accepts the request, a separate thread acquires ECG and EMG
+     * samples, sends them to the server and updates the live waveform graphs.
+     *
+     * If the initial communication with the server fails, the connection loss
+     * handler is called to notify the patient and allow manual reconnection.
+     * Errors occurring inside the acquisition thread are recorded separately.
      *
      * Steps followed by the method:
-     * 1. Reads the port of the BITalino from the field of the window.
-     * 2. Disables the buttons, sets the status to starting and clears the graphs.
-     * 3. In a separate thread, tells the server that the signals transmission starts.
-     * 4. If the server does not answer SIGNAL_START_OK, enables the buttons again and stops.
-     * 5. Marks the acquisition as started and enables the Stop Acquisition button.
-     * 6. In another thread, connects to the BITalino and, while the acquisition is active,
-     *    reads blocks of 500 samples, sends them to the server and updates the ECG and EMG graphs.
-     * 7. If there is an error in the acquisition, it marks it and writes it in the log. In any
-     *    case, it stops the BITalino at the end.
-     * 8. If there is an error communicating with the server at the beginning, writes it in the
-     *    log and enables the buttons again.
+     * 1. Reads the configured BITalino port.
+     * 2. Disables the relevant buttons and sets the acquisition status to Starting.
+     * 3. Clears the ECG and EMG graphs.
+     * 4. Sends SIGNAL_START to the server in a background thread.
+     * 5. Checks whether the server responds with SIGNAL_START_OK.
+     * 6. If the request is rejected, restores the buttons and stops.
+     * 7. Marks the acquisition as active and enables the Stop Acquisition button.
+     * 8. Creates a separate thread to start BITalino streaming.
+     * 9. Continuously acquires blocks of 500 samples and sends them to the server.
+     * 10. Updates the ECG and EMG graphs with the acquired samples.
+     * 11. If an acquisition error occurs, records it and stops BITalino streaming.
+     * 12. If the initial server communication fails, calls handleConnectionLost().
      */
     private void handleStartSignals() {
         String bitalinoPort = bitalinoPortField.getText().trim();
@@ -517,29 +553,39 @@ public class PatientGUI extends JFrame {
 
             } catch (PatientClientException ex) {
                 log("Error starting signals: " + ex.getMessage());
+
                 SwingUtilities.invokeLater(() -> {
-                    signalStatusLabel.setText("Status: Error");
+                    signalStatusLabel.setText("Status: Connection lost");
                     startSignalsButton.setEnabled(true);
                     sendSymptomsButton.setEnabled(true);
                     disconnectButton.setEnabled(true);
                 });
+
+                handleConnectionLost();
             }
         }).start();
     }
+
     /**
-     * Handles the Stop Acquisition button. It stops the acquisition of signals, waits for the
-     * acquisition thread to finish and tells the server that the transmission has ended, or that
-     * it has ended with an error if the acquisition failed. The communication with the server is
-     * done in a separate thread so the window does not freeze.
+     * Handles the termination of an ongoing physiological signal acquisition.
+     * It stops the acquisition loop, waits for the acquisition thread to finish
+     * and notifies the hospital server that the acquisition has ended.
+     *
+     * If an acquisition error was previously detected, SIGNAL_END_ERROR is sent
+     * instead of SIGNAL_END. If communication with the server fails, the connection
+     * loss handler is called to allow the patient to reconnect manually.
      *
      * Steps followed by the method:
-     * 1. Disables the Stop Acquisition button and sets the status to stopping.
-     * 2. Marks the acquisition as stopped, so the acquisition thread leaves its loop.
-     * 3. In a separate thread, waits for the acquisition thread to finish.
-     * 4. Tells the server that the transmission has ended, or ended with an error if the
-     *    acquisition failed, and writes the answer in the log.
-     * 5. If there is an error, writes it in the log.
-     * 6. Sets the status to idle and enables the buttons again.
+     * 1. Disables the Stop Acquisition button and updates the status to Stopping.
+     * 2. Sets the acquisition flag to false.
+     * 3. Starts a background thread to complete the stopping procedure.
+     * 4. Waits for the acquisition thread to finish using join().
+     * 5. Sends SIGNAL_END_ERROR if an acquisition error occurred.
+     * 6. Otherwise, sends SIGNAL_END to the server.
+     * 7. Writes the server response in the activity log.
+     * 8. If a PatientClientException occurs, calls handleConnectionLost().
+     * 9. If the waiting thread is interrupted, restores its interruption status.
+     * 10. Restores the acquisition controls and sets the status to Idle.
      */
     private void handleStopSignals() {
         stopSignalsButton.setEnabled(false);
@@ -560,8 +606,17 @@ public class PatientGUI extends JFrame {
                 }
                 log("Server: " + response);
 
-            } catch (Exception ex) {
+            } catch (PatientClientException ex) {
+
                 log("Error stopping acquisition: " + ex.getMessage());
+
+                handleConnectionLost();
+
+            } catch (InterruptedException ex) {
+
+                Thread.currentThread().interrupt();
+                log("Acquisition stopping interrupted.");
+
             } finally {
                 SwingUtilities.invokeLater(() -> {
                     signalStatusLabel.setText("Status: Idle");
@@ -572,17 +627,74 @@ public class PatientGUI extends JFrame {
             }
         }).start();
     }
+
     /**
-     * Handles the Disconnect button. It disconnects the client from the server, clears the data
-     * of the window and shows the authentication screen again. The disconnection is done in a
-     * separate thread so the window does not freeze.
+     * Handles a detected interruption of the connection to the hospital server.
+     * It displays a warning message, stops the acquisition loop if it is active
+     * and initiates the disconnection procedure without closing the application.
+     *
+     * An AtomicBoolean prevents multiple connection loss notifications from
+     * being displayed simultaneously. After acknowledging the warning, the
+     * patient is returned to the authentication screen, where a new connection
+     * can be established manually when the server becomes available.
      *
      * Steps followed by the method:
-     * 1. In a separate thread, disconnects from the server if the client is connected.
-     * 2. If there is an error disconnecting, writes it in the log.
-     * 3. Marks the client as not connected, removes the current user and writes a message in the log.
-     * 4. Clears the username and password fields, the symptom checkboxes, the status label and the graphs.
-     * 5. Shows the authentication screen.
+     * 1. Checks whether a connection loss is already being handled.
+     * 2. Returns immediately if another notification is already in progress.
+     * 3. Sets the acquisition flag to false to request termination of the loop.
+     * 4. Records the connection interruption in the activity log.
+     * 5. Schedules a warning dialog on the Swing event dispatch thread.
+     * 6. Displays the connection loss message to the patient.
+     * 7. Calls handleDisconnect() after the patient acknowledges the warning.
+     */
+    private void handleConnectionLost() {
+
+        if (!connectionLostHandled.compareAndSet(false, true)) {
+            return;
+        }
+
+        acquiring.set(false);
+
+        log("Connection interrupted: hospital server unavailable.");
+
+        SwingUtilities.invokeLater(() -> {
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Connection interrupted.\n" +
+                            "The hospital server is unavailable.\n" +
+                            "Please reconnect when the server is running.",
+                    "Connection Lost",
+                    JOptionPane.WARNING_MESSAGE
+            );
+
+            handleDisconnect();
+        });
+    }
+
+
+
+    /**
+     * Handles patient disconnection from the hospital server.
+     * It attempts to close the current connection, clears the patient session
+     * information and returns the interface to the authentication screen.
+     *
+     * This method is used both when the patient presses the Disconnect button
+     * and when handleConnectionLost() is called after a connection interruption.
+     * The disconnection is performed in a background thread to avoid freezing
+     * the graphical interface.
+     *
+     * Steps followed by the method:
+     * 1. Starts a background thread to perform the disconnection.
+     * 2. Calls PatientClient.disconnect() if the client is marked as connected.
+     * 3. Records any disconnection error in the activity log.
+     * 4. Resets the connection state and clears the current username.
+     * 5. Clears the authentication fields and symptom selections.
+     * 6. Resets the acquisition status and clears the ECG and EMG graphs.
+     * 7. Returns to the authentication screen without closing the application.
+     *
+     * After disconnection, the patient can establish a new connection by
+     * entering their credentials and pressing Login.
      */
     private void handleDisconnect() {
         new Thread(() -> {

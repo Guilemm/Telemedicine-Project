@@ -12,20 +12,38 @@ import java.util.concurrent.atomic.AtomicBoolean;
 //Este es el main del patient
 public class PatientApp {
     /**
-     * Main method of the patient application. It connects to the hospital server and shows a
-     * console menu to register, log in, send symptoms and send the signals acquired with the
-     * BITalino device.
+     * Main method of the patient console application. It allows the patient
+     * to connect or reconnect manually to the hospital server, register,
+     * log in, report symptoms and acquire physiological signals using BITalino.
+     *
+     * If the connection fails or is interrupted, the application returns to
+     * the connection menu without closing, allowing the patient to reconnect
+     * and authenticate again.
      *
      * Steps followed by the method:
-     * 1. Creates the scanner and the patient client, and connects to the server.
-     * 2. Shows the authentication menu (register, login or exit) while there is no user logged in.
-     * 3. Once the user is logged in, shows the patient menu (send symptoms, send signals or disconnect).
-     * 4. To send symptoms, asks the patient about each symptom and sends them to the server.
-     * 5. To send signals, tells the server that the transmission starts. Then a separate thread
-     *    acquires blocks of 500 samples from the BITalino and sends them, until the patient presses ENTER.
-     * 6. When the acquisition ends, tells the server that the transmission has finished, or that
-     *    it has finished with an error if the acquisition failed.
-     * 7. When the application ends, disconnects from the server and closes the scanner.
+     * 1. Creates the Scanner and PatientClient, and initializes the connection
+     *    and authentication states.
+     * 2. Displays the connection menu, allowing the patient to connect to
+     *    the hospital server or exit the application.
+     * 3. If the connection fails, displays an error and returns to the
+     *    connection menu.
+     * 4. Once connected, displays the authentication menu, allowing the
+     *    patient to register, log in or exit.
+     * 5. After successful authentication, displays the patient menu to
+     *    send symptoms, acquire signals or disconnect.
+     * 6. To send symptoms, asks the patient about each symptom and sends
+     *    the information to the server.
+     * 7. To send signals, notifies the server that acquisition is starting
+     *    and launches a separate thread to acquire and transmit blocks
+     *    of 500 samples from BITalino.
+     * 8. When the patient presses ENTER, stops the acquisition thread and
+     *    notifies the server that acquisition has finished, indicating
+     *    whether an acquisition error occurred.
+     * 9. If a communication error occurs during authentication or a patient
+     *    operation, attempts to disconnect, resets the session state and
+     *    returns to the connection menu for manual reconnection.
+     * 10. When the application terminates, attempts to disconnect from
+     *     the server and closes the Scanner.
      *
      * @param args command line arguments (not used)
      */
@@ -37,15 +55,50 @@ public class PatientApp {
         PatientClient client = new PatientClient();
 
         String currentUsername = null;
+        boolean connected = false;
+
+        boolean running = true;
+        boolean loggedIn = false;
 
         try {
-            client.connect("localhost", 8080);
-
-            boolean running = true;
-            boolean loggedIn = false;
 
             while (running) {
 
+                if(!connected){
+
+                    System.out.println("\n===== CONNECTION MENU =====");
+                    System.out.println("1. Connect / Reconnect");
+                    System.out.println("0. Exit");
+                    System.out.print("Select an option: ");
+
+                    String connectionOption = scanner.nextLine();
+
+                    if (connectionOption.equals("0")) {
+                        running = false;
+                        continue;
+                    }
+
+                    if (!connectionOption.equals("1")) {
+                        System.out.println("Invalid option. Try again.");
+                        continue;
+                    }
+
+                    try {
+                        client.connect("localhost", 8080);
+                        connected = true;
+                        loggedIn = false;
+                        currentUsername = null;
+
+                        System.out.println("Connected to hospital server.");
+
+                    } catch (PatientClientException ex) {
+                        System.err.println(
+                                "Connection failed: hospital server unavailable."
+                        );
+                    }
+
+                    continue;
+                }
                 if (!loggedIn) {
 
                     // AUTHENTICATION MENU
@@ -123,7 +176,21 @@ public class PatientApp {
                         }
 
                     } catch (PatientClientException ex) {
-                        System.err.println("Operation failed: " + ex.getMessage());
+                        System.err.println(
+                                "Connection interrupted: hospital server unavailable."
+                        );
+
+                        try {
+                            client.disconnect(null);
+                        } catch (PatientClientException e) {
+                            System.err.println(
+                                    "Error closing connection: " + e.getMessage()
+                            );
+                        }
+
+                        connected = false;
+                        loggedIn = false;
+                        currentUsername = null;
                     }
 
                 } else {
@@ -239,15 +306,28 @@ public class PatientApp {
                         }
 
                     } catch (PatientClientException ex) {
-                        System.err.println("Operation failed: " + ex.getMessage());
+                        System.err.println(
+                                "Connection interrupted: hospital server unavailable."
+                        );
+
+                        try {
+                            client.disconnect(null);
+                        } catch (PatientClientException e) {
+                            System.err.println(
+                                    "Error closing connection: " + e.getMessage()
+                            );
+                        }
+
+                        connected = false;
+                        loggedIn = false;
+                        currentUsername = null;
+
                     } catch (InterruptedException e) {
-                        throw new RuntimeException(e);
+                        Thread.currentThread().interrupt();
+                        running = false;
                     }
                 }
             }
-
-        } catch (PatientClientException ex) {
-            System.err.println("Connection error: " + ex.getMessage());
 
         } finally {
             try {

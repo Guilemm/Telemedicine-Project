@@ -19,52 +19,86 @@ public class DoctorApp {
     private static final int MAX_LOGIN_ATTEMPTS=3;
 
     /**
-     * Main method of the doctor application. It connects to the server, asks the doctor to log
-     * in and shows the menu of patients. The IP and the port of the server can be given as
-     * arguments; if they are not, localhost and port 8081 are used.
+     * Main method of the doctor application. It displays a connection menu
+     * that allows the doctor to connect or reconnect manually to the hospital
+     * server. After connecting, the doctor can log in and access the patient
+     * menus. If the connection fails or is interrupted, the application
+     * returns to the connection menu instead of closing.
      *
-     * Steps followed by the method:
-     * 1. Reads the IP and the port of the server from the arguments, or uses the default ones.
-     * 2. Connects to the server. If it fails, shows the error and finishes.
-     * 3. Asks the doctor for the credentials. If the login fails too many times, finishes.
-     * 4. Shows the menu of patients until the doctor exits.
-     * 5. Always disconnects from the server at the end.
+     * A new DoctorClient is created for each connection attempt, and the
+     * connection is closed when the session ends. The application terminates
+     * when the doctor chooses to exit.
      *
-     * @param args command line arguments: optionally the IP and the port of the server
+     * @param args command line arguments: optionally the IP and port of the server
      */
     public static void main(String[] args) {
 
-        String ip=args.length>0?args[0]:DEFAULT_IP;
-        int port=DEFAULT_PORT;
+        String ip = args.length > 0 ? args[0] : DEFAULT_IP;
+        int port = DEFAULT_PORT;
 
-        if (args.length>1) {
+        if (args.length > 1) {
             try {
-                port=Integer.parseInt(args[1]);
+                port = Integer.parseInt(args[1]);
             } catch (NumberFormatException ex) {
-                System.out.println("Invalid port. Using "+DEFAULT_PORT+".");
+                System.out.println("Invalid port. Using " + DEFAULT_PORT + ".");
             }
         }
 
-        Scanner scanner=new Scanner(System.in);
-        DoctorClient client=new DoctorClient();
+        Scanner scanner = new Scanner(System.in);
+        boolean running = true;
 
         try {
-            client.connect(ip,port);
-            System.out.println("Connected to the hospital server.");
+            while (running) {
 
-            if (askLogin(client,scanner)) {
-                showPatientMenu(client,scanner);
+                System.out.println("\n===== CONNECTION MENU =====");
+                System.out.println("1. Connect / Reconnect");
+                System.out.println("0. Exit");
+                System.out.print("Select an option: ");
+
+                String option = scanner.nextLine();
+
+                if (option.equals("0")) {
+                    running = false;
+                    continue;
+                }
+
+                if (!option.equals("1")) {
+                    System.out.println("Invalid option. Try again.");
+                    continue;
+                }
+
+                DoctorClient client = new DoctorClient();
+
+                try {
+                    client.connect(ip, port);
+                    System.out.println("Connected to the hospital server.");
+
+                    if (askLogin(client, scanner)) {
+                        showPatientMenu(client, scanner);
+                        running = false;
+                    } else {
+                        System.out.println("Login unsuccessful. Returning to connection menu.");
+                    }
+
+                } catch (DoctorClientException ex) {
+                    System.out.println(
+                            "Connection interrupted: hospital server unavailable."
+                    );
+
+                } finally {
+                    try {
+                        client.disconnect();
+                    } catch (DoctorClientException ex) {
+                        System.out.println("Disconnect error: " + ex.getMessage());
+                    }
+                }
             }
 
-        } catch (DoctorClientException ex) {
-            System.out.println("Error: "+ex.getMessage());
         } finally {
-            try {
-                client.disconnect();
-            } catch (DoctorClientException ex) {
-                System.out.println("Error: "+ex.getMessage());
-            }
+            scanner.close();
         }
+
+        System.out.println("Application closed.");
     }
 
     /**
@@ -155,16 +189,23 @@ public class DoctorApp {
         }
     }
 
+
     /**
-     * Shows the menu of operations that the doctor can do with the selected patient and runs the
-     * chosen one. It repeats until the doctor goes back to the list of patients. If an operation
-     * fails, it shows the reason and shows the menu again.
+     * Displays the available operations for the selected patient, including
+     * viewing symptoms, monitoring sessions, recorded signals and clinical
+     * notes, as well as adding new notes.
+     *
+     * Application errors are displayed without leaving the menu, while
+     * DoctorClientException instances with an underlying cause are propagated
+     * to the main method, allowing connection interruptions to be handled
+     * and the doctor to reconnect manually.
      *
      * @param client  client connected to the server
      * @param scanner scanner used to read the console
      * @param patient username of the selected patient
+     * @throws DoctorClientException if an operation fails with an underlying cause
      */
-    private static void showDoctorMenu(DoctorClient client,Scanner scanner,String patient) {
+    private static void showDoctorMenu(DoctorClient client,Scanner scanner,String patient) throws DoctorClientException {
 
         while (true) {
 
@@ -203,7 +244,11 @@ public class DoctorApp {
                 }
 
             } catch (DoctorClientException ex) {
-                System.out.println("Error: "+ex.getMessage());
+                if (ex.getCause() != null) {
+                    throw ex;
+                }
+
+                System.out.println("Error: " + ex.getMessage());
             }
         }
     }
