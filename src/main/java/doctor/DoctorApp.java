@@ -51,7 +51,7 @@ public class DoctorApp {
             while (running) {
 
                 System.out.println("\n===== CONNECTION MENU =====");
-                System.out.println("1. Connect / Reconnect");
+                System.out.println("1. Connect");
                 System.out.println("0. Exit");
                 System.out.print("Select an option: ");
 
