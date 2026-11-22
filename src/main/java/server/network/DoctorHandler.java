@@ -15,8 +15,6 @@ import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.List;
 
-//No de las diapositivas: los comandos del doctor (DOCTOR_LOGIN, LIST_PATIENTS, GET_SIGNAL, ADD_NOTE...) y esta clase son diseño propio.
-//De las diapositivas: un hilo por cliente, protocolo de mensajes comando/respuesta y acceso según el rol.
 /**
  * Task that attends one doctor connected to the hospital server. The server creates one
  * DoctorHandler for each doctor that connects, and each one runs in its own thread, so

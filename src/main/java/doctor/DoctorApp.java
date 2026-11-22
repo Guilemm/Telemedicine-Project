@@ -6,7 +6,6 @@ import doctor.network.DoctorClientException;
 import java.util.List;
 import java.util.Scanner;
 
-//No de las diapositivas: la aplicación del doctor es la extensión opcional del enunciado; su estructura es diseño propio.
 /**
  * Console application of the doctor. It connects to the hospital server and lets a simulated
  * healthcare professional log in, select a patient, review the symptoms, the previous monitoring

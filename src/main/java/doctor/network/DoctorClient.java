@@ -10,8 +10,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
-//No de las diapositivas: el cliente del doctor y su protocolo son diseño propio, siguiendo la estructura de PatientClient.
-//De las diapositivas: comunicación cliente-servidor con sockets TCP, mensajes de texto y una respuesta por petición.
+
+//comunicación cliente-servidor con sockets TCP, mensajes de texto y una respuesta por petición.
 /**
  * Communication of the doctor application with the hospital server through the network. It
  * offers one method for each thing that the doctor can do: log in, list the patients, review
