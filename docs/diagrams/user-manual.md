@@ -223,3 +223,23 @@ The normal workflow is:
 - Always verify the BITalino and sensor connections before starting an acquisition.
 - Do not close the application intentionally during an active acquisition.
 - If communication is unexpectedly interrupted, reconnect before beginning a new monitoring session.
+
+## 16. Graphical User Interface (`PatientGUI`) and Doctor Application (`DoctorApp`)
+
+### Patient Graphical User Interface (`PatientGUI`)
+In addition to the console client, patients can run `patient.PatientGUI` (Java Swing):
+1. Enter the **Server IP** (default `localhost`), **Server Port** (default `8080`), **Username**, and **Password**, then click **Login** or **Register**.
+2. Select the applicable OSA symptoms using the four checkboxes and click **Send Symptoms**.
+3. Enter the BITalino serial port (e.g., `COM4` on Windows, or leave blank on macOS for automatic port discovery) and click **Start Acquisition**. Real-time ECG and EMG waveforms are plotted on screen in 500-sample blocks at `100 Hz`.
+4. Click **Stop Acquisition** to finalize the recording cleanly, and **Disconnect** (or close the window) to end the session.
+
+### Doctor Console Application (`DoctorApp`)
+Healthcare professionals use the independent `doctor.DoctorApp` client:
+1. Run `doctor.DoctorApp` (optionally passing `<server_ip> <doctor_port>`, defaulting to `localhost` and port `8081`).
+2. Select `1. Connect` and authenticate using the doctor username and password provisioned by the administrator (maximum 3 attempts).
+3. Select a patient from the numbered list to access the clinical menu:
+    - `1. View symptoms` — Lists timestamped patient symptom reports.
+    - `2. View monitoring sessions` — Displays session IDs, start/end timestamps, and status (`ACTIVE`, `COMPLETED`, `INTERRUPTED`).
+    - `3. View the signal of a session` — Prompts for a Session ID and displays file metadata along with sample count, minimum, maximum, and mean values for ECG and EMG.
+    - `4. View notes` — Lists clinical annotations with timestamp and author.
+    - `5. Add a note` — Submits a clinical note (up to 500 characters; `;` and `|` are not allowed) stored separately without modifying original patient records.

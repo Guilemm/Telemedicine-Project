@@ -170,4 +170,91 @@ Valid samples are appended to the physiological recording TXT file.
 
 If invalid signal data is received, the server marks an internal signal error. The acquisition can continue, but its final status will be `INTERRUPTED`.
 
-###
+---
+
+## 6. SIGNAL_END
+
+**Purpose:** Notify the Hospital Server that an active ECG and EMG acquisition has finished normally.
+
+**Sender:** Patient Application
+
+**Format:**
+
+`SIGNAL_END|<username>|ECG,EMG`
+
+**Example:**
+
+`SIGNAL_END|patient01|ECG,EMG`
+
+**Server Response:**
+
+- `SIGNAL_END_OK`
+- `SIGNAL_END_ERROR`
+
+If the request is valid and no signal errors occurred during transmission, the server records the end timestamp, sets the acquisition status to `COMPLETED` in SQLite and in the recording TXT file, and returns `SIGNAL_END_OK`.
+
+---
+
+## 7. SIGNAL_END_ERROR
+
+**Purpose:** Notify the Hospital Server that an active acquisition was interrupted due to a BITalino or acquisition failure.
+
+**Sender:** Patient Application
+
+**Format:**
+
+`SIGNAL_END_ERROR|<username>|ECG,EMG`
+
+**Example:**
+
+`SIGNAL_END_ERROR|patient01|ECG,EMG`
+
+**Server Response:**
+
+- `SIGNAL_END_ERROR`
+
+The server finalizes the recording TXT file and updates the acquisition status to `INTERRUPTED` in SQLite while preserving all previously stored samples.
+
+---
+
+## 8. DISCONNECT
+
+**Purpose:** Close the client connection cleanly.
+
+**Sender:** Patient Application or Doctor Application
+
+**Formats:**
+
+- Authenticated patient: `DISCONNECT|<username>`
+- Unauthenticated patient or doctor: `DISCONNECT`
+
+**Server Response:**
+
+No response is sent. The server closes the client socket and decrements the active client counter. If a patient disconnects abruptly without sending `DISCONNECT` while an acquisition is active, the server finalizes the acquisition as `INTERRUPTED`.
+
+---
+
+## 9. General Error Responses and Malformed Messages
+
+- `ERROR_UNKNOWN_COMMAND`: Returned when the server receives a line that does not match any supported command.
+- `ERROR_NOT_AUTHENTICATED`: Returned when a doctor sends any command (other than `DOCTOR_LOGIN` or `DISCONNECT`) before authenticating.
+- Field delimiter protection: The `|` character is forbidden in usernames, passwords, and clinical notes (and `;` is forbidden in clinical notes) to prevent message boundary corruption.
+
+---
+
+## 10. Doctor Application Protocol (Port 8081)
+
+The Doctor Application connects to a dedicated server port (`8081`) using the same UTF-8 newline-delimited format (`|`, `;`, and `,` delimiters):
+
+| Command | Sender Format | Server Response |
+|---|---|---|
+| **Login** | `DOCTOR_LOGIN\|<username>\|<password>` | `DOCTOR_LOGIN_OK` or `DOCTOR_LOGIN_ERROR` |
+| **List patients** | `LIST_PATIENTS` | `PATIENTS\|<p1>;<p2>;...` or `LIST_PATIENTS_ERROR` |
+| **Get symptoms** | `GET_SYMPTOMS\|<patient>` | `SYMPTOMS_LIST\|<date>,<s1>,<s2>,<s3>,<s4>;...` or `GET_SYMPTOMS_ERROR` |
+| **Get sessions** | `GET_ACQUISITIONS\|<patient>` | `ACQUISITIONS_LIST\|<id>,<start>,<end>,<status>;...` or `GET_ACQUISITIONS_ERROR` |
+| **Get signal file** | `GET_SIGNAL\|<patient>\|<acquisitionId>` | `SIGNAL_FILE\|<N>` followed by `<N>` lines, or `GET_SIGNAL_ERROR` |
+| **Add clinical note** | `ADD_NOTE\|<patient>\|<text>` | `ADD_NOTE_OK` or `ADD_NOTE_ERROR` |
+| **Get clinical notes** | `GET_NOTES\|<patient>` | `NOTES_LIST\|<date>,<doctor>,<text>;...` or `GET_NOTES_ERROR` |
+
+Clinical notes are stored in an independent `notes` table; no protocol command modifies or deletes previously stored patient symptoms, sessions, or signal files.
+

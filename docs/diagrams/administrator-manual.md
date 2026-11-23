@@ -250,3 +250,17 @@ An unexpected patient or BITalino communication failure may result in the acquis
 The system is an academic telemedicine prototype.
 
 It is designed to demonstrate client-server communication, physiological data acquisition, session management, persistent storage, concurrency and error handling. It is not intended for production clinical use.
+
+## 20. Graphical Server Interface (`ServerGUI`) and Doctor Account Management
+
+### Graphical Server Interface (`ServerGUI`)
+Administrators can alternatively launch `server.ServerGUI` (requires `TELEMEDICINE_ADMIN_PASSWORD` configured in the environment):
+- Click **Start Server** to open port `8080` for patients and port `8081` for doctors.
+- Monitor the live connection status, active client count, and real-time activity log directly in the window.
+- Click **Shutdown Server**, enter the administrator password, and confirm if clients are still connected to shut down safely.
+
+### Creating Doctor Accounts (`createdoctor`)
+Doctors cannot self-register. In the `HospitalServer` console:
+1. Type `createdoctor` and press `ENTER`.
+2. Enter the administrator password (`TELEMEDICINE_ADMIN_PASSWORD`).
+3. Enter the new doctor's username and password (neither may be empty or contain `|`). Passwords are stored as **SHA-256** hashes in SQLite.

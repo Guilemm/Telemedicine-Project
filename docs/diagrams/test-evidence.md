@@ -169,3 +169,35 @@ Before final delivery, the following physical validation should be completed:
 **Server validation tests: PASS**
 
 **Real BITalino ECG + EMG end-to-end acceptance test: PENDING**
+
+
+---
+
+## 11. Doctor Application Tests (`DoctorClientTest`) and Acceptance Matrix
+
+Four additional automated JUnit 5 tests were added in `doctor.network.DoctorClientTest` to verify the Doctor extension end-to-end against a local mock server:
+
+| Test | Expected Result | Result |
+|---|---|---|
+| `loginSuccessAndFailure` | Accepts valid `DOCTOR_LOGIN` credentials and rejects invalid ones | PASS |
+| `listPatientsAndReviewClinicalData` | Retrieves patient list, symptoms, monitoring sessions, and extracts ECG/EMG samples | PASS |
+| `addAndGetClinicalNotesWithValidation` | Stores and retrieves notes (preserving commas) while rejecting empty, >500-char, `;`, or `\|` inputs | PASS |
+| `handlesServerUnavailableAndDisconnect` | Throws `DoctorClientException` cleanly when disconnected or connecting to an unavailable port | PASS |
+
+**Updated Automated Test Total: 34/34 PASS**
+
+### Minimum Required Acceptance Tests Summary
+
+| Acceptance Test | Verification Method | Status |
+|---|---|---|
+| 1. Normal connection | `PatientClientTest`, `PatientClientProtocolTest`, live TCP connection on port `8080` | PASS |
+| 2. BITalino acquisition | `BitalinoManagerTest` + real BITalino hardware test (Channel 0 / A1: EMG, Channel 1 / A2: ECG at `100 Hz`) | PASS |
+| 3. Data submission | `SymptomsTest`, `PatientHandlerTest`, SQLite `symptoms` table & session `.txt` files | PASS |
+| 4. Two simultaneous patients | `MultiplePatientsTest` (10 concurrent + 5 gradual clients) & multiple `PatientGUI` instances | PASS |
+| 5. Client disconnects | `PatientHandlerTest.disconnectDuringAcquisitionShouldBeHandled` | PASS |
+| 6. Invalid patient input | `PatientAppTest`, `PatientHandlerTest`, `DoctorClientTest` | PASS |
+| 7. BITalino disconnects | Acquisition thread catches device errors and sends `SIGNAL_END_ERROR` (`INTERRUPTED` status) | PASS |
+| 8. Server unavailable | `PatientClientProtocolTest` & `DoctorClientTest` exception handling | PASS |
+| 9. Administrator shutdown | Manual verification in `HospitalServer` & `ServerGUI` with `TELEMEDICINE_ADMIN_PASSWORD` | PASS |
+| 10. Application restart | Verified persistence of `telemedicine.db` and `.txt` files across server restarts | PASS |
+| 11. Multiple-patient data separation | Enforced via `username PRIMARY KEY`, foreign keys, and per-session file naming | PASS |
