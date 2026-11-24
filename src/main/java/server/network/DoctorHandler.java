@@ -113,15 +113,23 @@ public class DoctorHandler implements Runnable {
                 else if (message.startsWith("GET_SIGNAL|")) {
                     handleGetSignal(message,output,threadName);
                 }
+
                 else if (message.startsWith("ADD_NOTE|")) {
                     handleAddNote(message,output,threadName);
                 }
                 else if (message.startsWith("GET_NOTES|")) {
                     handleGetNotes(message,output,threadName);
                 }
+                else if (message.startsWith("GET_NOTES|")) {
+                    handleGetNotes(message,output,threadName);
+                }
+                else if (message.startsWith("GET_ACTIVE_SIGNAL|")) {
+                    handleGetActiveSignal(message,output,threadName);
+                }
                 else {
                     output.println("ERROR_UNKNOWN_COMMAND");
                 }
+
             }
 
         } catch (SocketException e) {
@@ -420,6 +428,39 @@ public class DoctorHandler implements Runnable {
         } catch (SQLException e) {
             System.err.println("["+threadName+"] Error getting notes: "+e.getMessage());
             output.println("GET_NOTES_ERROR");
+        }
+    }
+    /**
+     * Handles the message GET_ACTIVE_SIGNAL|patient. Streams the latest recorded lines of an
+     * active monitoring session so the doctor can visualize ECG and EMG in real time.
+     */
+    private void handleGetActiveSignal(String message,PrintWriter output,String threadName) {
+
+        String[] parts=message.split("\\|",-1);
+
+        if (parts.length!=2) {
+            output.println("GET_ACTIVE_SIGNAL_ERROR");
+            return;
+        }
+
+        try {
+            String filePath=DatabaseManager.getActiveAcquisitionFilePath(parts[1]);
+
+            if (filePath==null) {
+                output.println("NO_ACTIVE_SIGNAL");
+                return;
+            }
+
+            List<String> lines=PhysiologicalFileManager.readSignalFile(filePath);
+
+            output.println("ACTIVE_SIGNAL_FILE|"+lines.size());
+            for (String line:lines) {
+                output.println(line);
+            }
+
+        } catch (SQLException | IOException e) {
+            System.err.println("["+threadName+"] Error getting active signal: "+e.getMessage());
+            output.println("GET_ACTIVE_SIGNAL_ERROR");
         }
     }
 
