@@ -765,6 +765,29 @@ public class DatabaseManager {
 
         return notes;
     }
+    /**
+     * Gets the file path of the currently active acquisition for a patient, or null if none is active.
+     */
+    public static String getActiveAcquisitionFilePath(String patientUsername) throws SQLException {
+        String sql = "SELECT a.file_path " +
+                "FROM acquisitions a JOIN sessions s ON a.session_id = s.session_id " +
+                "WHERE s.username = ? AND a.status = 'ACTIVE' " +
+                "ORDER BY a.acquisition_id DESC LIMIT 1";
+
+        try (Connection connection = connect();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            statement.setString(1, patientUsername);
+
+            try (ResultSet result = statement.executeQuery()) {
+                if (result.next()) {
+                    return result.getString("file_path");
+                }
+            }
+        }
+        return null;
+    }
+
 
 
 }

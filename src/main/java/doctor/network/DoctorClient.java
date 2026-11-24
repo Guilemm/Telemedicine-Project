@@ -431,6 +431,48 @@ public class DoctorClient {
 
         return parseRecords(content,3);
     }
+    /**
+     * Retrieves the lines of a currently active recording session for real-time monitoring.
+     *
+     * @param patient username of the patient being monitored
+     * @return list of lines from the active signal file, or {@code null} if no session is active
+     * @throws DoctorClientException if the patient name is invalid or communication with the server fails
+     */
+
+    public List<String> getActiveSignal(String patient) throws DoctorClientException {
+        checkField(patient, "patient");
+
+        String response = sendRequest("GET_ACTIVE_SIGNAL|" + patient);
+
+        if ("NO_ACTIVE_SIGNAL".equals(response)) {
+            return null;
+        }
+
+        String content = getContent(response, "ACTIVE_SIGNAL_FILE|", "Could not retrieve active signal");
+
+        int numberOfLines;
+        try {
+            numberOfLines = Integer.parseInt(content.trim());
+        } catch (NumberFormatException ex) {
+            throw new DoctorClientException("Invalid number of lines from server", ex);
+        }
+
+        List<String> lines = new ArrayList<>();
+        try {
+            for (int i = 0; i < numberOfLines; i++) {
+                String line = bufferedReader.readLine();
+                if (line == null) {
+                    throw new IOException("Server disconnected");
+                }
+                lines.add(line);
+            }
+        } catch (IOException ex) {
+            throw new DoctorClientException("Communication error while reading active signal", ex);
+        }
+
+        return lines;
+    }
+
 
     /**
      * Converts a date and time of the server into a shorter text to show it to the doctor. It
