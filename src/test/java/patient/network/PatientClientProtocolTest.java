@@ -135,19 +135,6 @@ class PatientClientProtocolTest {
         assertThrows(IllegalArgumentException.class,()->client.sendSymptoms(null,"pacienteTest"));
     }
 
-//    @Test
-//    void sendSignalsSendsEcgFirstAndThenEmg() throws Exception {
-//        FakeServer server=new FakeServer("SIGNALS_OK");
-//        PatientClient client=connectTo(server);
-//
-//        String result=client.sendSignals(new double[]{512,515,518},new double[]{340,352,361});
-//
-//        assertEquals("SIGNALS_OK",result);
-//        assertEquals("SIGNALS|512.0,515.0,518.0|340.0,352.0,361.0",server.nextLine());
-//        client.disconnect(null);
-//        server.close();
-//    }
-
     @Test
     void disconnectWithUsernameSendsDisconnectWithUsername() throws Exception {
         FakeServer server=new FakeServer(null);

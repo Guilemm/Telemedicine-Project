@@ -115,7 +115,7 @@ public class PatientApp {
 
                             case "1": {
                                 System.out.print("Username: ");
-                                String username = scanner.nextLine();
+                                String username = scanner.nextLine().strip();
 
                                 System.out.print("Password: ");
                                 String password = scanner.nextLine();
@@ -145,7 +145,7 @@ public class PatientApp {
 
                             case "2": {
                                 System.out.print("Username: ");
-                                String username = scanner.nextLine();
+                                String username = scanner.nextLine().strip();
 
                                 System.out.print("Password: ");
                                 String password = scanner.nextLine();
@@ -385,16 +385,24 @@ public class PatientApp {
      * @param password password to check
      * @return an error message if the credentials are not valid, or null if they are valid
      */
-    static String validateCredentials(String username,String password) {
-        if (username.trim().isEmpty()) {
+    static String validateCredentials(String username, String password) {
+        if (username.isBlank()) {
             return "Username cannot be empty";
         }
+
         if (password.isEmpty()) {
             return "Password cannot be empty";
         }
-        if (username.contains("|")||password.contains("|")) {
+
+        if (username.contains("|") || password.contains("|")) {
             return "Username and password cannot contain the character: |";
         }
+
+        if (username.chars().anyMatch(Character::isISOControl)
+                || password.chars().anyMatch(Character::isISOControl)) {
+            return "Credentials cannot contain control characters";
+        }
+
         return null;
     }
 

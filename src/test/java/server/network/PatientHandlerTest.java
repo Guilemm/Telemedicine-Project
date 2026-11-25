@@ -1,361 +1,238 @@
+
 package server.network;
 
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import server.database.DatabaseManager;
 
 import java.io.*;
-import java.net.ServerSocket;
-import java.net.Socket;
+import java.net.*;
+import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.*;
 
 public class PatientHandlerTest {
 
-    @Test
-    public void symptomsWithoutLoginShouldReturnError() throws Exception {
+    private static final String USERNAME =
+            "test_" + UUID.randomUUID().toString();
 
-        ServerSocket serverSocket = new ServerSocket(0);
-        int port = serverSocket.getLocalPort();
+    private static final String PASSWORD = "test123";
 
-        Thread serverThread = new Thread(() -> {
-            try {
-                Socket socket = serverSocket.accept();
-
-                PatientHandler handler = new PatientHandler(socket);
-                handler.run();
-
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
-        });
-
-        serverThread.start();
-
-        Socket clientSocket = new Socket("localhost", port);
-
-        PrintWriter output = new PrintWriter(
-                clientSocket.getOutputStream(), true);
-
-        BufferedReader input = new BufferedReader(
-                new InputStreamReader(clientSocket.getInputStream()));
-
-        output.println(
-                "SYMPTOMS|test|daytimeSleepiness=true|morningHeadache=false|" +
-                        "nighttimeAwakenings=true|nonRestorativeSleep=false"
-        );
-
-        String response = input.readLine();
-
-        assertEquals("SYMPTOMS_ERROR", response);
-
-        output.println("DISCONNECT");
-
-        clientSocket.close();
-        serverSocket.close();
+    @BeforeAll
+    static void prepareDatabase() throws Exception {
+        DatabaseManager.createTables();
+        DatabaseManager.registerPatient(USERNAME, PASSWORD);
     }
-    @Test
-    public void malformedSymptomsShouldReturnError() throws Exception {
 
-        ServerSocket serverSocket = new ServerSocket(0);
-        int port = serverSocket.getLocalPort();
+    // Reusable connection for integration tests
+    private static class TestConnection implements AutoCloseable {
 
-        Thread serverThread = new Thread(() -> {
+        private final ServerSocket serverSocket;
+        private final Socket clientSocket;
+        private final Thread serverThread;
+        private final PrintWriter output;
+        private final BufferedReader input;
+
+        TestConnection() throws IOException {
+
+            serverSocket = new ServerSocket(0);
+
+            serverThread = new Thread(() -> {
+                try (Socket socket = serverSocket.accept()) {
+                    PatientHandler handler = new PatientHandler(socket);
+                    handler.run();
+                } catch (IOException e) {
+                    if (!serverSocket.isClosed()) {
+                        e.printStackTrace();
+                    }
+                }
+            });
+
+            serverThread.setDaemon(true);
+            serverThread.start();
+
+            clientSocket = new Socket(
+                    "localhost", serverSocket.getLocalPort());
+
+            clientSocket.setSoTimeout(5000);
+
+            output = new PrintWriter(
+                    clientSocket.getOutputStream(), true);
+
+            input = new BufferedReader(
+                    new InputStreamReader(
+                            clientSocket.getInputStream()));
+        }
+
+        void send(String message) {
+            output.println(message);
+        }
+
+        String receive() throws IOException {
+            return input.readLine();
+        }
+
+        void login() throws IOException {
+            send("LOGIN|" + USERNAME + "|" + PASSWORD);
+            assertEquals("LOGIN_OK", receive());
+        }
+
+        void startAcquisition() throws IOException {
+            send("SIGNAL_START|" + USERNAME + "|ECG,EMG");
+            assertEquals("SIGNAL_START_OK", receive());
+        }
+
+        void disconnectUnexpectedly() throws IOException {
+            clientSocket.close();
+        }
+
+        boolean waitForHandler() throws InterruptedException {
+            serverThread.join(5000);
+            return !serverThread.isAlive();
+        }
+
+        @Override
+        public void close() throws Exception {
             try {
-                Socket socket = serverSocket.accept();
-
-                PatientHandler handler = new PatientHandler(socket);
-                handler.run();
-
-            } catch (IOException e) {
-                e.printStackTrace();
+                clientSocket.close();
+            } finally {
+                serverSocket.close();
+                serverThread.join(5000);
             }
-        });
-
-        serverThread.start();
-
-        Socket clientSocket = new Socket("localhost", port);
-
-        PrintWriter output = new PrintWriter(
-                clientSocket.getOutputStream(), true);
-
-        BufferedReader input = new BufferedReader(
-                new InputStreamReader(clientSocket.getInputStream()));
-
-        // Malformed SYMPTOMS message
-        output.println("SYMPTOMS|test|daytimeSleepiness=true");
-
-        String response = input.readLine();
-
-        assertEquals("SYMPTOMS_ERROR", response);
-
-        output.println("DISCONNECT");
-
-        clientSocket.close();
-        serverSocket.close();
-    }
-    @Test
-    public void malformedSymptomsAfterLoginShouldReturnError() throws Exception {
-
-        ServerSocket serverSocket = new ServerSocket(0);
-        int port = serverSocket.getLocalPort();
-
-        Thread serverThread = new Thread(() -> {
-            try {
-                Socket socket = serverSocket.accept();
-
-                PatientHandler handler = new PatientHandler(socket);
-                handler.run();
-
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
-        });
-
-        serverThread.start();
-
-        Socket clientSocket = new Socket("localhost", port);
-
-        PrintWriter output = new PrintWriter(
-                clientSocket.getOutputStream(), true);
-
-        BufferedReader input = new BufferedReader(
-                new InputStreamReader(clientSocket.getInputStream()));
-
-        // 1. Login correctly
-        output.println("LOGIN|test|test123");
-
-        String loginResponse = input.readLine();
-
-        assertEquals("LOGIN_OK", loginResponse);
-
-        // 2. Send malformed symptoms
-        output.println(
-                "SYMPTOMS|test|daytimeSleepiness=maybe|" +
-                        "morningHeadache=false|" +
-                        "nighttimeAwakenings=true|" +
-                        "nonRestorativeSleep=false"
-        );
-
-        String symptomsResponse = input.readLine();
-
-        assertEquals("SYMPTOMS_ERROR", symptomsResponse);
-
-        // 3. Disconnect
-        output.println("DISCONNECT|test");
-
-        clientSocket.close();
-        serverSocket.close();
+        }
     }
 
     @Test
-    public void signalStartWithoutLoginShouldReturnError() throws Exception {
+    void symptomsWithoutLoginShouldReturnError() throws Exception {
 
-        ServerSocket serverSocket = new ServerSocket(0);
-        int port = serverSocket.getLocalPort();
+        try (TestConnection connection = new TestConnection()) {
 
-        Thread serverThread = new Thread(() -> {
-            try {
-                Socket socket = serverSocket.accept();
+            connection.send(
+                    "SYMPTOMS|" + USERNAME +
+                            "|daytimeSleepiness=true" +
+                            "|morningHeadache=false" +
+                            "|nighttimeAwakenings=true" +
+                            "|nonRestorativeSleep=false");
 
-                PatientHandler handler = new PatientHandler(socket);
-                handler.run();
-
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
-        });
-
-        serverThread.start();
-
-        Socket clientSocket = new Socket("localhost", port);
-
-        PrintWriter output = new PrintWriter(
-                clientSocket.getOutputStream(), true);
-
-        BufferedReader input = new BufferedReader(
-                new InputStreamReader(clientSocket.getInputStream()));
-
-        // Try to start signal acquisition without login
-        output.println("SIGNAL_START|test|ECG,EMG");
-
-        String response = input.readLine();
-
-        assertEquals("SIGNAL_START_ERROR", response);
-
-        output.println("DISCONNECT");
-
-        clientSocket.close();
-        serverSocket.close();
-    }
-    @Test
-    public void signalStartAfterLoginShouldReturnOk() throws Exception {
-
-        ServerSocket serverSocket = new ServerSocket(0);
-        int port = serverSocket.getLocalPort();
-
-        Thread serverThread = new Thread(() -> {
-            try {
-                Socket socket = serverSocket.accept();
-
-                PatientHandler handler = new PatientHandler(socket);
-                handler.run();
-
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
-        });
-
-        serverThread.start();
-
-        Socket clientSocket = new Socket("localhost", port);
-
-        PrintWriter output = new PrintWriter(
-                clientSocket.getOutputStream(), true);
-
-        BufferedReader input = new BufferedReader(
-                new InputStreamReader(clientSocket.getInputStream()));
-
-        // 1. Login correctly
-        output.println("LOGIN|test|test123");
-
-        String loginResponse = input.readLine();
-
-        assertEquals("LOGIN_OK", loginResponse);
-
-        // 2. Start ECG + EMG acquisition
-        output.println("SIGNAL_START|test|ECG,EMG");
-
-        String startResponse = input.readLine();
-
-        assertEquals("SIGNAL_START_OK", startResponse);
-
-        // 3. Finish the acquisition correctly
-        output.println("SIGNAL_END|test|ECG,EMG");
-
-        String endResponse = input.readLine();
-
-        assertEquals("SIGNAL_END_OK", endResponse);
-
-        // 4. Disconnect
-        output.println("DISCONNECT|test");
-
-        clientSocket.close();
-        serverSocket.close();
+            assertEquals("SYMPTOMS_ERROR", connection.receive());
+        }
     }
 
     @Test
-    public void invalidSignalDataShouldEndAcquisitionWithError() throws Exception {
+    void malformedSymptomsShouldReturnError() throws Exception {
 
-        ServerSocket serverSocket = new ServerSocket(0);
-        int port = serverSocket.getLocalPort();
+        try (TestConnection connection = new TestConnection()) {
 
-        Thread serverThread = new Thread(() -> {
-            try {
-                Socket socket = serverSocket.accept();
+            connection.login();
 
-                PatientHandler handler = new PatientHandler(socket);
-                handler.run();
+            connection.send(
+                    "SYMPTOMS|" + USERNAME +
+                            "|daytimeSleepiness=true");
 
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
-        });
-
-        serverThread.start();
-
-        Socket clientSocket = new Socket("localhost", port);
-
-        PrintWriter output = new PrintWriter(
-                clientSocket.getOutputStream(), true);
-
-        BufferedReader input = new BufferedReader(
-                new InputStreamReader(clientSocket.getInputStream()));
-
-        // 1. Login correctly
-        output.println("LOGIN|test|test123");
-
-        String loginResponse = input.readLine();
-
-        assertEquals("LOGIN_OK", loginResponse);
-
-        // 2. Start acquisition
-        output.println("SIGNAL_START|test|ECG,EMG");
-
-        String startResponse = input.readLine();
-
-        assertEquals("SIGNAL_START_OK", startResponse);
-
-        // 3. Send invalid ECG data
-        output.println("SIGNAL_DATA|test|ECG|512.0,INVALID,518.0");
-
-        // SIGNAL_DATA does not receive an immediate response
-
-        // 4. End acquisition
-        output.println("SIGNAL_END|test|ECG,EMG");
-
-        String endResponse = input.readLine();
-
-        // Because invalid data was received, the acquisition must be interrupted
-        assertEquals("SIGNAL_END_ERROR", endResponse);
-
-        // 5. Disconnect
-        output.println("DISCONNECT|test");
-
-        clientSocket.close();
-        serverSocket.close();
+            assertEquals("SYMPTOMS_ERROR", connection.receive());
+        }
     }
 
     @Test
-    public void disconnectDuringAcquisitionShouldBeHandled() throws Exception {
+    void invalidSymptomValueShouldReturnError() throws Exception {
 
-        ServerSocket serverSocket = new ServerSocket(0);
-        int port = serverSocket.getLocalPort();
+        try (TestConnection connection = new TestConnection()) {
 
-        Thread serverThread = new Thread(() -> {
-            try {
-                Socket socket = serverSocket.accept();
+            connection.login();
 
-                PatientHandler handler = new PatientHandler(socket);
-                handler.run();
+            connection.send(
+                    "SYMPTOMS|" + USERNAME +
+                            "|daytimeSleepiness=maybe" +
+                            "|morningHeadache=false" +
+                            "|nighttimeAwakenings=true" +
+                            "|nonRestorativeSleep=false");
 
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
-        });
+            assertEquals("SYMPTOMS_ERROR", connection.receive());
+        }
+    }
 
-        serverThread.start();
+    @Test
+    void validSymptomsShouldReturnOk() throws Exception {
 
-        Socket clientSocket = new Socket("localhost", port);
+        try (TestConnection connection = new TestConnection()) {
 
-        PrintWriter output = new PrintWriter(
-                clientSocket.getOutputStream(), true);
+            connection.login();
 
-        BufferedReader input = new BufferedReader(
-                new InputStreamReader(clientSocket.getInputStream()));
+            connection.send(
+                    "SYMPTOMS|" + USERNAME +
+                            "|daytimeSleepiness=true" +
+                            "|morningHeadache=false" +
+                            "|nighttimeAwakenings=true" +
+                            "|nonRestorativeSleep=false");
 
-        // 1. Login correctly
-        output.println("LOGIN|test|test123");
+            assertEquals("SYMPTOMS_OK", connection.receive());
+        }
+    }
 
-        String loginResponse = input.readLine();
+    @Test
+    void signalStartWithoutLoginShouldReturnError() throws Exception {
 
-        assertEquals("LOGIN_OK", loginResponse);
+        try (TestConnection connection = new TestConnection()) {
 
-        // 2. Start acquisition
-        output.println("SIGNAL_START|test|ECG,EMG");
+            connection.send(
+                    "SIGNAL_START|" + USERNAME + "|ECG,EMG");
 
-        String startResponse = input.readLine();
+            assertEquals("SIGNAL_START_ERROR", connection.receive());
+        }
+    }
 
-        assertEquals("SIGNAL_START_OK", startResponse);
+    @Test
+    void signalStartAfterLoginShouldReturnOk() throws Exception {
 
-        // 3. Simulate an unexpected disconnection
-        // No SIGNAL_END and no DISCONNECT message are sent
-        clientSocket.close();
+        try (TestConnection connection = new TestConnection()) {
 
-        // Wait for PatientHandler to execute its finally block
-        serverThread.join(2000);
+            connection.login();
+            connection.startAcquisition();
 
-        // The handler should finish without crashing
-        assertEquals(false, serverThread.isAlive());
+            connection.send(
+                    "SIGNAL_DATA|" + USERNAME + "|ECG|512.0,515.0,518.0");
 
-        serverSocket.close();
+            connection.send(
+                    "SIGNAL_DATA|" + USERNAME + "|EMG|340.0,352.0,361.0");
+
+            connection.send(
+                    "SIGNAL_END|" + USERNAME + "|ECG,EMG");
+
+            assertEquals("SIGNAL_END_OK", connection.receive());
+        }
+    }
+
+    @Test
+    void invalidSignalDataShouldEndAcquisitionWithError()
+            throws Exception {
+
+        try (TestConnection connection = new TestConnection()) {
+
+            connection.login();
+            connection.startAcquisition();
+
+            connection.send(
+                    "SIGNAL_DATA|" + USERNAME + "|ECG|512.0,INVALID,518.0");
+
+            connection.send(
+                    "SIGNAL_END|" + USERNAME + "|ECG,EMG");
+
+            assertEquals("SIGNAL_END_ERROR", connection.receive());
+        }
+    }
+
+    @Test
+    void disconnectDuringAcquisitionShouldBeHandled()
+            throws Exception {
+
+        try (TestConnection connection = new TestConnection()) {
+
+            connection.login();
+            connection.startAcquisition();
+
+            connection.disconnectUnexpectedly();
+
+            assertTrue(connection.waitForHandler());
+        }
     }
 }

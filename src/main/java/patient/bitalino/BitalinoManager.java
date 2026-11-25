@@ -78,12 +78,12 @@ public class BitalinoManager {
     }
     /**
      * Reads a block of samples from the BITalino device and separates the ECG and the EMG signals.
-     * It is assumed that the ECG is connected to the channel A1 (0) and the EMG to the channel A2 (1).
+     * It is assumed that the ECG is connected to the channel A2 (1) and the EMG to the channel A1 (0).
      *
      * Steps followed by the method:
      * 1. Reads a block of samples from the device.
-     * 2. Extracts the values of the channel 0 (ECG).
-     * 3. Extracts the values of the channel 1 (EMG).
+     * 2. Extracts the values of the channel 1 (ECG).
+     * 3. Extracts the values of the channel 0 (EMG).
      * 4. Returns both signals.
      *
      * @param blockSize number of samples to read

@@ -359,7 +359,7 @@ public class PatientGUI extends JFrame {
      * @param isRegister true to register and then log in, false to only log in
      */
     private void handleAuth(boolean isRegister) {
-        String username = usernameField.getText();
+        String username = usernameField.getText().strip();
         String password = new String(passwordField.getPassword());
 
         String validationError = PatientApp.validateCredentials(username, password);

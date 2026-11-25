@@ -1,10 +1,10 @@
 package patient.symptoms;
 
 public class Symptoms {
-    private boolean daytimeSleepiness;
-    private boolean morningHeadache;
-    private boolean nighttimeAwakenings;
-    private boolean nonRestorativeSleep;
+    private final boolean daytimeSleepiness;
+    private final boolean morningHeadache;
+    private final  boolean nighttimeAwakenings;
+    private final boolean nonRestorativeSleep;
 
     public Symptoms(boolean daytimeSleepiness, boolean morningHeadache,
                     boolean nighttimeAwakenings, boolean nonRestorativeSleep) {
