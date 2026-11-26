@@ -524,9 +524,10 @@ public class PatientGUI extends JFrame {
 
                 acquisitionThread = new Thread(() -> {
                     try {
-                        manager.startStreaming(bitalinoPort, 100);
-                        log("BITalino streaming started on " + bitalinoPort);
-
+                        manager.startStreaming(
+                                bitalinoPort.isEmpty() ? null : bitalinoPort, 100);
+                        log("BITalino streaming started using " +
+                                (bitalinoPort.isEmpty() ? "automatic port detection" : bitalinoPort));
                         while (acquiring.get()) {
                             double[][] signals = manager.streamSignals(500);
                             client.sendSignals(usernameToUse, signals[0], signals[1]);

@@ -7,6 +7,8 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.net.Socket;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
 
 //This is for communication with the hospital through the network
 public class PatientClient {
@@ -32,15 +34,27 @@ public class PatientClient {
      */
     public void connect(String ip, int port) throws PatientClientException {
         try {
-            socket=new Socket(ip, port);
+            socket = new Socket(ip, port);
             socket.setSoTimeout(10000);
-            printWriter=new PrintWriter(socket.getOutputStream(), true);
-            bufferedReader = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+
+            printWriter = new PrintWriter(
+                    new OutputStreamWriter(
+                            socket.getOutputStream(),
+                            StandardCharsets.UTF_8), true);
+
+            bufferedReader = new BufferedReader(
+                    new InputStreamReader(
+                            socket.getInputStream(),
+                            StandardCharsets.UTF_8));
+
             System.out.println("Connection established");
+
         } catch (IOException ex) {
-            throw new PatientClientException("Could not connect to the server at "+ip+":"+port, ex);
+            throw new PatientClientException(
+                    "Could not connect to the server at " + ip + ":" + port, ex);
         }
     }
+
     /**
      * Sends the symptoms of a patient to the server. It converts the symptoms into a protocol
      * message, sends it and checks the answer of the server.

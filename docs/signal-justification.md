@@ -1,78 +1,77 @@
-## Physiological Signals – ECG and EMG: Selection and Justification
+# Physiological Signals – Selection and Justification
 
-### 1. Purpose
+## 1. Signal Selection
 
-The telemonitoring system uses two physiological signals acquired with the BITalino device: **Electrocardiography (ECG)** and **Electromyography (EMG)**.
+The OSA Telemedicine System acquires two physiological signals using BITalino: Electrocardiography (ECG) and Electromyography (EMG).
 
-These signals complement the symptoms reported by the patient and provide physiological information during a home monitoring session. The purpose of the developed system is **telemonitoring and physiological data collection**, rather than the automatic diagnosis of Obstructive Sleep Apnea (OSA).
+These signals complement patient-reported symptoms and provide physiological information during home monitoring.
 
-### 2. ECG – Electrocardiography
+### ECG – Electrocardiography
 
-ECG records the electrical activity of the heart.
+ECG measures the electrical activity of the heart. In the context of sleep monitoring, it provides information about cardiac activity and may support the observation of changes in heart rate associated with respiratory disturbances.
 
-Its inclusion provides information about the patient's cardiac activity during the monitoring period. In the context of sleep monitoring, this allows cardiac activity to be recorded together with the patient's reported symptoms and the second physiological signal.
+### EMG – Electromyography
 
-The ECG is acquired using the BITalino device and transmitted to the Hospital Server as part of the patient's monitoring session.
+EMG measures electrical activity associated with muscle activation. Depending on electrode placement, it can provide complementary information about muscular activity during sleep.
 
-### 3. EMG – Electromyography
+Neither signal alone is sufficient to diagnose OSA. Their inclusion demonstrates the acquisition, transmission and storage of complementary physiological measurements.
 
-EMG records electrical activity associated with muscle activation.
+## 2. BITalino Selection
 
-Its inclusion provides additional physiological information about muscular activity during the monitoring period. It therefore complements the ECG and the symptoms reported by the patient.
+BITalino was selected because it supports simultaneous acquisition of multiple physiological signals, Bluetooth communication and integration with Java applications through its API.
 
-The EMG is acquired simultaneously with the ECG using the BITalino device and transmitted to the Hospital Server.
+It allows physiological measurements to be acquired and transmitted without requiring the patient to be physically present at the hospital.
 
-### 4. Acquisition Configuration
-
-The current implementation uses the following BITalino acquisition configuration:
+## 3. Acquisition Configuration
 
 | Parameter | Configuration |
 |---|---|
-| Physiological signals | ECG and EMG |
-| Acquired channels | Channels 0 and 1 |
-| ECG | First acquired channel |
-| EMG | Second acquired channel |
+| Device | BITalino |
+| ECG channel | A2 – index 1 |
+| EMG channel | A1 – index 0 |
 | Sampling frequency | 100 Hz |
-| Block size | 500 samples |
-| Approximate duration per block | 5 seconds |
-| Data representation | `double[]` for each signal |
-| Processing | Raw samples; no additional signal processing currently implemented |
-| Test connection | BITalino through COM4 on Windows |
+| Block size | 500 samples per signal |
+| Duration per block | Approximately 5 seconds |
+| Java representation | `double[]` for each signal |
+| Measurement units | Raw ADC counts |
+| Signal processing | No additional digital processing |
+| Communication | Bluetooth serial connection |
 
-The application starts the BITalino acquisition using a sampling frequency of **100 Hz** and continuously reads blocks containing **500 samples**. Therefore, each block represents approximately **5 seconds of acquisition**.
+The `BitalinoManager` class reads blocks of frames and separates the ECG and EMG samples into two independent arrays.
 
-After each block is acquired, the ECG and EMG arrays are transmitted to the Hospital Server.
+## 4. Acquisition and Transmission
 
-### 5. Monitoring Procedure
+1. The patient logs in, creating a monitoring session.
+2. The patient requests a physiological acquisition using `SIGNAL_START`.
+3. After server authorization, the application attempts to connect to BITalino.
+4. ECG and EMG samples are acquired in blocks and transmitted separately using `SIGNAL_DATA`.
+5. The patient stops the acquisition using the graphical interface or the console.
+6. The application sends `SIGNAL_END` for normal completion or `SIGNAL_END_ERROR` when an acquisition error occurs.
 
-When the patient selects the signal acquisition option, the application first sends a `SIGNAL_START` request to the Hospital Server.
+A monitoring session may contain multiple physiological acquisitions.
 
-If the server accepts the beginning of the recording, a separate acquisition thread starts communication with the BITalino device. ECG and EMG samples are continuously acquired in blocks and transmitted to the server.
+## 5. Data Storage
 
-The acquisition continues until the patient presses ENTER.
+Raw physiological samples are stored in individual TXT files.
 
-After stopping the acquisition:
+SQLite stores the corresponding acquisition metadata:
 
-- If the acquisition was completed normally, the application sends `SIGNAL_END`.
-- If an acquisition or BITalino communication error occurred, the application sends `SIGNAL_END_ERROR`.
+- Acquisition identifier.
+- Monitoring session identifier.
+- Start and end timestamps.
+- Recording file path.
+- Acquisition status: `ACTIVE`, `COMPLETED` or `INTERRUPTED`.
 
-This allows the server to distinguish between a successfully completed recording and an interrupted acquisition.
+This hybrid storage model separates physiological sample data from structured patient and acquisition information.
 
-### 6. Integration with Patient Information
+## 6. Technical Limitations
 
-The physiological measurements complement the symptoms reported through the Patient Application:
+The current sampling frequency is 100 Hz, corresponding to a Nyquist frequency of 50 Hz. This limits the frequency content that can be represented, particularly for EMG signals.
 
-- Daytime sleepiness.
-- Morning headache.
-- Nighttime awakenings.
-- Non-restorative sleep.
+Samples are stored as raw ADC counts rather than converted physical units such as millivolts.
 
-The system therefore combines patient-reported information with ECG and EMG measurements within the telemonitoring workflow.
+No additional digital filtering, feature extraction or automatic clinical classification is implemented.
 
-### 7. Limitations
+The system is an educational telemonitoring prototype and is not intended for clinical diagnosis.
 
-The application is a **telemonitoring prototype**. ECG and EMG are acquired and stored as physiological information, but the application does not automatically diagnose OSA from these recordings.
-
-No additional digital signal processing or automatic clinical classification is currently applied to the acquired samples.
-
-Before the final demonstration, the physical BITalino configuration should be verified to ensure that the ECG sensor corresponds to the first acquired channel and the EMG sensor to the second acquired channel.
+Successful physical acquisition and hardware disconnection during active streaming must be verified and documented in the acceptance test report.

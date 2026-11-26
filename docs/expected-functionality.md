@@ -1,281 +1,207 @@
 # Expected Functionality and Implementation Status
 
-This document describes the expected behaviour of the OSA Telemedicine System and indicates the current implementation and testing status of each functionality.
+## 1. Purpose
 
-## 1. Patient Registration
+This document describes the implementation of the OSA Telemedicine System according to the mandatory project requirements (R1–R11) and the optional extensions.
 
-**Expected functionality:**  
-A new patient can create an account using a username and password.
+## 2. Mandatory Requirements
 
-**Implementation:**  
-The Patient Application sends a `REGISTER` request to the Hospital Server. The server validates the request and stores the patient information in the database.
+### R1 – Select and Justify a Chronic Condition
 
-**Expected response:**  
-`REGISTER_OK` or `REGISTER_ERROR`
+The selected condition is Obstructive Sleep Apnea (OSA).
+
+The system combines patient-reported symptoms with ECG and EMG measurements acquired using BITalino.
+
+**Evidence:** `project-goals.md` and `signal-justification.md`.
+
+**Status:** Documented. Final confirmation of the acquisition configuration is pending.
+
+### R2 – Patient-Reported Symptoms
+
+Authenticated patients can report four symptoms:
+
+- Daytime sleepiness.
+- Morning headache.
+- Nighttime awakenings.
+- Non-restorative sleep.
+
+The server validates the submitted information and stores it in SQLite with the corresponding patient identifier, session ID and timestamp.
+
+**Main classes:** `Symptoms`, `PatientApp`, `PatientGUI`, `PatientClient`, `PatientHandler`, `DatabaseManager`.
 
 **Status:** Implemented and tested.
 
----
+### R3 – BITalino Acquisition
 
-## 2. Patient Login and Session Creation
+The Patient Application acquires ECG and EMG using BITalino.
 
-**Expected functionality:**  
-A registered patient can authenticate before sending clinical information.
+- ECG: A2, index 1.
+- EMG: A1, index 0.
+- Sampling frequency: 100 Hz.
+- Block size: 500 samples per signal.
+- Units: raw ADC counts.
 
-**Implementation:**  
-The Patient Application sends the patient's username and password using the `LOGIN` command. After successful authentication, the Hospital Server creates a unique monitoring session associated with that patient.
+The samples are transmitted separately to the Hospital Server and stored in TXT files.
 
-**Expected response:**  
-`LOGIN_OK` or `LOGIN_ERROR`
+**Main classes:** `BitalinoManager`, `PatientApp`, `PatientGUI`, `PatientClient`, `PatientHandler`, `PhysiologicalFileManager`.
 
-**Status:** Implemented and tested.
+**Status:** Implemented and software-tested. Successful physical acquisition requires confirmed acceptance evidence.
 
----
+### R4 – Monitoring Sessions
 
-## 3. Patient-Reported Symptoms
+A monitoring session is automatically created after successful patient authentication.
 
-**Expected functionality:**  
-An authenticated patient can report the four symptoms considered by the application:
+Each session has a unique identifier, patient identifier, start timestamp and end timestamp.
 
-- Daytime sleepiness
-- Morning headache
-- Nighttime awakenings
-- Non-restorative sleep
+A session may contain multiple symptom submissions and physiological acquisitions.
 
-**Implementation:**  
-The symptoms are transmitted using the `SYMPTOMS` protocol message and associated with the authenticated patient.
-
-The Hospital Server validates the message structure, username, field names and boolean values before storing the information.
-
-**Expected response:**  
-`SYMPTOMS_OK` or `SYMPTOMS_ERROR`
-
-**Status:** Implemented and tested, including malformed and invalid inputs.
-
----
-
-## 4. Physiological Signal Acquisition
-
-**Expected functionality:**  
-The Patient Application can acquire ECG and EMG signals using a BITalino device.
-
-**Current acquisition configuration:**
-
-- Signals: ECG and EMG
-- Sampling frequency: 100 Hz
-- Block size: 500 samples
-- Approximate duration per block: 5 seconds
-- Data: raw physiological samples
-
-**Implementation:**  
-`BitalinoManager` manages the connection, acquisition, sample reading and disconnection from the BITalino device.
-
-**Status:** Implemented in software. Final physical ECG + EMG acquisition must be verified with the BITalino hardware before final delivery.
-
----
-
-## 5. Start of Physiological Acquisition
-
-**Expected functionality:**  
-A physiological acquisition can only begin for an authenticated patient with an active monitoring session.
-
-**Implementation:**  
-The Patient Application sends:
-
-`SIGNAL_START|<username>|ECG,EMG`
-
-The Hospital Server validates the patient and session and creates a new acquisition associated with the current session.
-
-**Expected response:**  
-`SIGNAL_START_OK` or `SIGNAL_START_ERROR`
-
-**Status:** Implemented and tested both with and without authentication.
-
----
-
-## 6. Physiological Data Transmission
-
-**Expected functionality:**  
-ECG and EMG samples are continuously transmitted from the Patient Application to the Hospital Server during an active acquisition.
-
-**Implementation:**  
-ECG and EMG blocks are transmitted separately using `SIGNAL_DATA`.
-
-The server validates the username, signal type and numerical sample values before storing the data.
-
-No response is required for every individual signal block to avoid unnecessary network traffic.
-
-**Status:** Implemented and tested with invalid physiological data.
-
----
-
-## 7. End of Physiological Acquisition
-
-**Expected functionality:**  
-The system distinguishes between a successfully completed acquisition and an interrupted acquisition.
-
-**Implementation:**  
-For a normal acquisition, the Patient Application sends `SIGNAL_END`.
-
-If an acquisition error is detected by the Patient Application, it sends `SIGNAL_END_ERROR`.
-
-The Hospital Server finalizes the recording and updates its status.
-
-Possible statuses are:
+Each physiological acquisition has its own identifier, timestamps and status:
 
 - `ACTIVE`
 - `COMPLETED`
 - `INTERRUPTED`
 
-**Status:** Implemented and tested.
+**Main classes:** `PatientHandler`, `DatabaseManager`, `PhysiologicalFileManager`.
 
----
+**Status:** Implemented. Session creation and acquisition timestamps verified. Session termination requires additional verification.
 
-## 8. BITalino or Acquisition Error
+### R5 – Network Communication
 
-**Expected functionality:**  
-A BITalino communication or acquisition failure must not corrupt previously acquired information or terminate the Hospital Server.
+The system uses independent Java client and server applications communicating through TCP/IP sockets.
 
-**Implementation:**  
-The Patient Application detects acquisition errors and attempts to stop and close the BITalino connection safely.
+The default server ports are:
 
-The server can finalize an affected acquisition with `INTERRUPTED` status while preserving previously received samples.
+- Patient connections: 8080.
+- Doctor connections: 8081.
 
-**Status:** Software error handling implemented. Physical BITalino disconnection should be included in the final hardware acceptance test.
+Communication uses a documented text-based application protocol.
 
----
+**Main classes:** `PatientClient`, `PatientHandler`, `HospitalServer`, `DoctorClient`, `DoctorHandler`.
 
-## 9. Patient Disconnection
+**Status:** Implemented. Local TCP communication verified.
 
-**Expected functionality:**  
-A patient can disconnect without terminating the Hospital Server.
+### R6 – Patient-Specific Storage
 
-**Implementation:**  
-Authenticated patients send:
+The system uses a hybrid persistence model:
 
-`DISCONNECT|<username>`
+- SQLite stores structured patient information, sessions, symptoms, acquisition metadata, doctor accounts and annotations.
+- TXT files store physiological samples and recording information.
 
-Unauthenticated clients send:
+Patient usernames and session identifiers associate information with the corresponding patient.
 
-`DISCONNECT`
+**Main classes:** `DatabaseManager`, `PhysiologicalFileManager`.
 
-The corresponding patient connection is closed independently.
+**Status:** Implemented. Symptom storage and interrupted acquisition persistence verified. Multiple-patient data separation requires final acceptance verification.
 
-If the connection terminates while an acquisition is active, the server finalizes the acquisition as `INTERRUPTED`.
+### R7 – Concurrent Server
 
-**Status:** Implemented and tested, including unexpected disconnection during an active acquisition.
+The Hospital Server supports multiple simultaneous patient connections.
 
----
+Each patient connection is managed independently through a separate handler thread.
 
-## 10. Multiple Patient Connections
+Automated tests verify 10 concurrent connections and 5 gradual connections.
 
-**Expected functionality:**  
-The Hospital Server must support multiple patient connections independently.
+**Main classes:** `HospitalServer`, `PatientHandler`, `MultiplePatientsTest`.
 
-**Implementation:**  
-Each connected patient is managed by an independent `PatientHandler` running in its own thread.
+**Status:** Implemented and automated tests passed.
 
-Concurrency tests simulate simultaneous and gradual patient connections.
+### R8 – Controlled Administrator Shutdown
 
-**Test evidence:**
+The administrator can request a controlled server shutdown.
 
-- 10 simultaneous client connections tested.
-- 5 gradual client connections tested.
+Authentication uses the `TELEMEDICINE_ADMIN_PASSWORD` environment variable.
 
-**Status:** Implemented and tested.
-
----
-
-## 11. Persistent Storage
-
-**Expected functionality:**  
-Patient information, sessions, symptoms and physiological acquisitions must remain associated with the correct patient.
-
-**Implementation:**  
-SQLite is used for structured information related to patients, sessions and acquisitions.
-
-Physiological samples are stored in individual TXT recording files.
-
-Acquisitions are linked to their corresponding monitoring sessions.
-
-**Status:** Implemented.
-
----
-
-## 12. Server-Side Input Validation
-
-**Expected functionality:**  
-Malformed or unsupported client messages must not crash the Hospital Server.
-
-**Implementation:**  
-The Hospital Server validates protocol structure and relevant values before processing requests.
-
-Examples tested include:
-
-- Symptoms sent without authentication.
-- Incomplete symptom messages.
-- Invalid boolean values.
-- Signal acquisition requested without authentication.
-- Invalid physiological sample values.
-
-**Status:** Implemented and tested.
-
----
-
-## 13. Administrator Shutdown
-
-**Expected functionality:**  
-The Hospital Server can be stopped in a controlled way by an administrator.
-
-**Implementation:**  
-The administrator enters the `shutdown` command in the server console and must provide the administrator password.
-
-The password is obtained from the `TELEMEDICINE_ADMIN_PASSWORD` environment variable rather than being stored directly in the Java source code.
-
-If patients are connected, the server reports the number of active clients and asks the administrator whether shutdown should continue.
+Before shutdown, the server checks the number of active clients and requests confirmation when clients are connected.
 
 The administrator can confirm or cancel the operation.
 
-**Status:** Implemented and manually tested with and without active patients.
+**Main classes:** `HospitalServer`, `ServerGUI`.
 
----
+**Status:** Implemented. Manual shutdown confirmation and cancellation tests passed.
 
-## 14. Communication Protocol
+### R9 – Basic Robustness
 
-**Expected functionality:**  
-Patient and server applications communicate through a defined text-based protocol.
+The system handles invalid inputs and communication failures, including:
 
-**Implementation:**  
-Messages use UTF-8 text, newline termination and `|` as the field separator.
+- Requests without authentication.
+- Malformed protocol messages.
+- Invalid symptom values.
+- Invalid physiological samples.
+- Server unavailability.
+- Unexpected patient disconnection.
+- BITalino communication errors.
 
-The supported commands and their expected responses are documented in `docs/protocol.md`.
+An interrupted physiological acquisition can be finalized with the `INTERRUPTED` status.
 
-**Status:** Implemented and documentation reviewed against the current Patient Client and Patient Handler implementation.
+**Status:** Automated tests passed. Hardware disconnection during active streaming and automatic recovery require additional verification.
 
----
+### R10 – Message Formats and Behavior
 
-## 15. Automated Testing
+The application uses newline-delimited text messages with the pipe character as the field separator.
 
-**Expected functionality:**  
-Core functionality and error conditions should be reproducible through automated tests.
+The patient protocol supports:
 
-**Implementation:**  
-JUnit tests are provided for the Patient Application, Patient Client, symptoms, BITalino management, server-side validation and multiple patient connections.
+- `REGISTER`
+- `LOGIN`
+- `SYMPTOMS`
+- `SIGNAL_START`
+- `SIGNAL_DATA`
+- `SIGNAL_END`
+- `SIGNAL_END_ERROR`
+- `DISCONNECT`
 
-At the latest complete test execution:
+Message formats, responses, identification rules and error handling are described in `protocol.md`.
 
-**30 of 30 tests passed.**
+**Status:** Implemented. Final consistency review between documentation and source code is pending.
 
-**Status:** Implemented and passing.
+### R11 – Reproducible Submission
 
----
+The final submission includes:
 
-# Remaining Validation Before Final Delivery
+- Complete Java source code.
+- Build configuration and dependencies.
+- Application execution instructions.
+- User manual.
+- Administrator manual.
+- Technical documentation and relevant diagrams.
+- Acceptance test evidence.
 
-The principal remaining validation requiring the physical hardware is the complete BITalino acquisition workflow:
+**Status:** Final documentation and reproducibility review in progress.
 
-**BITalino connection → ECG + EMG acquisition → transmission → server storage → normal acquisition end**
+## 3. Optional Functionalities
 
-The final hardware test should also verify the behaviour when the BITalino connection is interrupted during acquisition.
+| Functionality | Implementation status |
+|---|---|
+| Graphical user interfaces | Patient, server and doctor graphical interfaces available. |
+| Doctor Application | Patient selection, historical data review and clinical annotations implemented. |
+| Database persistence | SQLite implemented for structured data storage and retrieval. |
+| User authentication and dynamic registration | Implemented. Secure password storage requires further review. |
+| Real-time physician monitoring | Implemented; refresh mechanism and live demonstration require final verification. |
 
-All software functionality should be retested after any subsequent changes to the project.
+The Doctor Application operates independently and communicates with the Hospital Server over the network.
+
+Clinical annotations are stored separately from the original patient measurements.
+
+## 4. Automated Testing
+
+Latest complete automated test execution:
+
+- Date: 26 November 2026.
+- Environment: IntelliJ IDEA, macOS.
+- Result: 34/34 tests passed.
+
+Detailed acceptance scenarios, expected results, observed results and limitations are documented in `test-evidence.md`.
+
+Passing the automated test suite does not replace physical BITalino validation or the remaining manual acceptance tests.
+
+## 5. Remaining Validation
+
+Before final submission:
+
+- Confirm successful physical ECG and EMG acquisition.
+- Verify BITalino disconnection during active streaming.
+- Verify normal monitoring session termination.
+- Confirm multiple-patient data separation.
+- Demonstrate the Doctor Application and real-time monitoring.
+- Review password storage and communication encoding.
+- Complete technical documentation and reproducible execution instructions.

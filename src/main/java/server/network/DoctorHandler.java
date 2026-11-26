@@ -120,9 +120,6 @@ public class DoctorHandler implements Runnable {
                 else if (message.startsWith("GET_NOTES|")) {
                     handleGetNotes(message,output,threadName);
                 }
-                else if (message.startsWith("GET_NOTES|")) {
-                    handleGetNotes(message,output,threadName);
-                }
                 else if (message.startsWith("GET_ACTIVE_SIGNAL|")) {
                     handleGetActiveSignal(message,output,threadName);
                 }
